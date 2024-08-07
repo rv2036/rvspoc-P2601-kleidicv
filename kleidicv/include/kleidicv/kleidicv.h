@@ -301,6 +301,7 @@ KLEIDICV_BINARY_OP(kleidicv_bitwise_and, uint8_t);
 /// Width and height are the same for the source and for the destination. Number
 /// of pixels is limited to @ref KLEIDICV_MAX_IMAGE_PIXELS.
 ///
+/// @param backend     SIMD backend to use.
 /// @param src         Pointer to the source data. Must be non-null.
 /// @param src_stride  Distance in bytes from the start of one row to the
 ///                    start of the next row for the source data.
@@ -314,9 +315,10 @@ KLEIDICV_BINARY_OP(kleidicv_bitwise_and, uint8_t);
 /// @param width       Number of pixels in a row.
 /// @param height      Number of rows in the data.
 ///
-KLEIDICV_API_DECLARATION(kleidicv_gray_to_rgb_u8, const uint8_t *src,
-                         size_t src_stride, uint8_t *dst, size_t dst_stride,
-                         size_t width, size_t height);
+kleidicv_error_t kleidicv_gray_to_rgb_u8(kleidicv_backend_t backend,
+                                         const uint8_t *src, size_t src_stride,
+                                         uint8_t *dst, size_t dst_stride,
+                                         size_t width, size_t height);
 
 /// Converts a grayscale image to RGBA. All channels are 8-bit wide.
 ///
