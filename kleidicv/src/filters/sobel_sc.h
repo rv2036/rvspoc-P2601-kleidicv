@@ -55,15 +55,6 @@ class HorizontalSobel3x3<uint8_t> {
       DestinationType *dst) const KLEIDICV_STREAMING_COMPATIBLE {
     svst1(pg, &dst[0], svsub_x(pg, src_2, src_0));
   }
-
-  // Applies horizontal filtering vector using scalar operations.
-  //
-  // DST = [ SRC0, SRC1, SRC2 ] * [ -1, 0, 1 ]T
-  void horizontal_scalar_path(const BufferType src[3], DestinationType *dst)
-      const KLEIDICV_STREAMING_COMPATIBLE {
-    // Explicitly narrow. Overflow is permitted.
-    dst[0] = static_cast<DestinationType>(src[2] - src[0]);
-  }
 };  // end of class HorizontalSobel3x3<uint8_t>
 
 // Template for 3x3 Sobel filters which calculate vertical derivative
@@ -108,16 +99,7 @@ class VerticalSobel3x3<uint8_t> {
     acc = svmad_s16_x(pg, src_1, svdup_n_s16(2), acc);
     svst1(pg, &dst[0], acc);
   }
-
-  // Applies horizontal filtering vector using scalar operations.
-  //
-  // DST = [ SRC0, SRC1, SRC2 ] * [ 1, 2, 1 ]T
-  void horizontal_scalar_path(const BufferType src[3], DestinationType *dst)
-      const KLEIDICV_STREAMING_COMPATIBLE {
-    // Explicitly narrow. Overflow is permitted.
-    dst[0] = static_cast<DestinationType>(src[0] + 2 * src[1] + src[2]);
-  }
-};  // end of class VerticalSobel3x3<uint8_t>
+};  // end of class HorizontalSobel3x3<uint8_t>
 
 KLEIDICV_TARGET_FN_ATTRS
 static kleidicv_error_t sobel_3x3_horizontal_stripe_s16_u8_sc(
@@ -143,7 +125,12 @@ static kleidicv_error_t sobel_3x3_horizontal_stripe_s16_u8_sc(
   }
 
   HorizontalSobel3x3<uint8_t> horizontal_sobel;
-  SeparableFilter3x3<HorizontalSobel3x3<uint8_t>> filter{horizontal_sobel};
+  typename VecTraits<
+      typename HorizontalSobel3x3<uint8_t>::BufferType>::VectorType t1,
+      t2, t3, t4;
+
+  SeparableFilter3x3<HorizontalSobel3x3<uint8_t>> filter{horizontal_sobel, t1,
+                                                         t2, t3, t4};
   workspace->process(rect, y_begin, y_end, src_rows, dst_rows, channels,
                      FixedBorderType::REPLICATE, filter);
   return KLEIDICV_OK;
@@ -173,7 +160,13 @@ static kleidicv_error_t sobel_3x3_vertical_stripe_s16_u8_sc(
   }
 
   VerticalSobel3x3<uint8_t> vertical_sobel;
-  SeparableFilter3x3<VerticalSobel3x3<uint8_t>> filter{vertical_sobel};
+  typename VecTraits<typename VerticalSobel3x3<uint8_t>::BufferType>::VectorType
+      t1,
+      t2, t3, t4;
+
+  SeparableFilter3x3<VerticalSobel3x3<uint8_t>> filter{vertical_sobel, t1, t2,
+                                                       t3, t4};
+
   workspace->process(rect, y_begin, y_end, src_rows, dst_rows, channels,
                      FixedBorderType::REPLICATE, filter);
   return KLEIDICV_OK;

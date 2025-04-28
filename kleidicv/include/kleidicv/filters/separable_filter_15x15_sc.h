@@ -1,9 +1,13 @@
-// SPDX-FileCopyrightText: 2024 Arm Limited and/or its affiliates <open-source-office@arm.com>
+// SPDX-FileCopyrightText: 2024 - 2025 Arm Limited and/or its affiliates <open-source-office@arm.com>
 //
 // SPDX-License-Identifier: Apache-2.0
 
 #ifndef KLEIDICV_SEPARABLE_FILTER_15X15_SC_H
 #define KLEIDICV_SEPARABLE_FILTER_15X15_SC_H
+
+#include <arm_sve.h>
+
+#include <memory>
 
 #include "kleidicv/sve2.h"
 #include "kleidicv/workspace/border_15x15.h"
@@ -33,8 +37,43 @@ class SeparableFilter<FilterType, 15UL> {
   using BorderType = FixedBorderType;
   using BorderOffsets = typename BorderInfoType::Offsets;
 
-  explicit SeparableFilter(FilterType filter) KLEIDICV_STREAMING_COMPATIBLE
-      : filter_{filter} {}
+  explicit SeparableFilter(FilterType filter, svuint32_t& t1, svuint32_t& t2,
+                           svuint32_t& t3,
+                           svuint32_t& t4) KLEIDICV_STREAMING_COMPATIBLE
+      : filter_{filter},
+        t1_{t1},
+        t2_{t2},
+        t3_{t3},
+        t4_{t4} {
+    /*
+        uint32_t kTblPair[16] = {0, 16};
+        uint32_t kTblPair2[16] = {0, 1, 16, 17};
+        uint32_t kTblPair4[16] = {0, 1, 2, 3, 16, 17, 18, 19};
+        uint32_t kTblPair7[16] = {0,  1,  2,  3,  4,  5,  6,  16,
+                                  17, 18, 19, 20, 21, 22, 23, 24};
+        t1_ = svld1(svptrue_b32(), kTblPair);
+        t2_ = svld1(svptrue_b32(), kTblPair2);
+        t3_ = svld1(svptrue_b32(), kTblPair4);
+        t4_ = svld1(svptrue_b32(), kTblPair7);
+    */
+    // PROTO: REFLECT ONLY
+    //    case FixedBorderType::REFLECT:
+    //    if (column_index == 0) {
+    //      return get(6, 5, 4, 3, 2, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7);
+    uint32_t kTbl[16] = {6, 5, 4, 3, 2, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8};
+    t1_ = svld1(svptrue_b32(), kTbl);
+
+    /* this is to replace SVEXTs with SVTBLs
+    uint32_t kTbl3[16] = {3,  4,  5,  6,  7,  8,  9,  10,
+                          11, 12, 13, 14, 15, 16, 17, 18};
+    uint32_t kTbl6[16] = {6,  7,  8,  9,  10, 11, 12, 13,
+                          14, 15, 16, 17, 18, 19, 20, 21};
+    uint32_t kTbl9[16] = {9,  10, 11, 12, 13, 14, 15, 16,
+                          17, 18, 19, 20, 21, 22, 23, 24};
+    t2_ = svld1(svptrue_b32(), kTbl3);
+    t3_ = svld1(svptrue_b32(), kTbl6);
+    t4_ = svld1(svptrue_b32(), kTbl9);*/
+  }
 
   static constexpr size_t margin = 7UL;
 
@@ -76,6 +115,95 @@ class SeparableFilter<FilterType, 15UL> {
           svbool_t pg = BufferVecTraits::svwhilelt(index, length);
           horizontal_vector_path(pg, src_rows, dst_rows, border_offsets, index);
         });
+  }
+
+  template <size_t Channels>
+  size_t process_left_border(Rows<const BufferType> src_rows,
+                             Rows<DestinationType> dst_rows, BorderInfoType,
+                             size_t) const KLEIDICV_STREAMING_COMPATIBLE {
+    // Process <number of channels> vectors, as many times as needed to pass
+    // all the borders. Plus, because of the horizontal path, the algorithm
+    // needs additional <ksize - 1> pixels.
+    // This algo only works with 512 bits and 32 bit words --> 16 lanes
+    constexpr size_t num_lanes = 16;
+    constexpr size_t block_len = Channels * num_lanes;
+    constexpr size_t border_len = Channels * margin;
+    constexpr size_t process_len =
+        ((border_len + block_len - 1) / block_len) * block_len;
+    /*    const size_t buffer_len = process_len + Channels * (15 - 1);
+        if (buffer_len - margin >= width) {  // would it be too long?
+          return 0;
+        }*/
+    // PROTO: now this is pretty much fixed
+    // only implemented for 512-bit vector length
+    /*    if (svcntw() != 16) {
+          return 0;
+        }*/
+    // With 4 channels, buffer_len is 14*4 + 16 = 72, that needs 5 vectors (80)
+    BufferVectorType vbuf0, vbuf1;  //, vbuf2, vbuf3, vbuf4;
+    // BufferVectorType* pvbuf[5] = {&vbuf0, &vbuf1, &vbuf2, &vbuf3, &vbuf4};
+
+    //    BorderOffsets offsets = horizontal_border.offsets_with_left_border(0);
+
+    // PROTO: REFLECT ONLY
+    //    case FixedBorderType::REFLECT:
+    //    if (column_index == 0) {
+    //      return get(6, 5, 4, 3, 2, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7);
+
+    Columns<const BufferType> src_cols = src_rows.as_columns();
+
+    // Load the border-affected pixels (=margin) into the buffer
+    {
+      // need to load 14 + 16 = 30 elements, that's two vectors
+      // but it's actually only 23 pixels, the first 7 are the same, permuted
+      if constexpr (Channels == 1) {
+        BufferVectorType image0 = svld1(svptrue_b32(), &src_cols[0]);
+        vbuf1 = svld1(svwhilelt_b32(9, 23), &src_cols[9]);
+        vbuf0 = svtbl_u32(image0, t1_);
+      }
+    }
+    // Do the gaussian blur
+
+    if constexpr (Channels == 1) {
+      BufferVectorType src_0 = vbuf0;
+      BufferVectorType src_1 = svext(vbuf0, vbuf1, 1);
+      BufferVectorType src_2 = svext(vbuf0, vbuf1, 2);
+      BufferVectorType src_3 = svext(vbuf0, vbuf1, 3);
+      BufferVectorType src_4 = svext(vbuf0, vbuf1, 4);
+      BufferVectorType src_5 = svext(vbuf0, vbuf1, 5);
+      BufferVectorType src_6 = svext(vbuf0, vbuf1, 6);
+      BufferVectorType src_7 = svext(vbuf0, vbuf1, 7);
+      BufferVectorType src_8 = svext(vbuf0, vbuf1, 8);
+      BufferVectorType src_9 = svext(vbuf0, vbuf1, 9);
+      BufferVectorType src_10 = svext(vbuf0, vbuf1, 10);
+      BufferVectorType src_11 = svext(vbuf0, vbuf1, 11);
+      BufferVectorType src_12 = svext(vbuf0, vbuf1, 12);
+      BufferVectorType src_13 = svext(vbuf0, vbuf1, 13);
+      BufferVectorType src_14 = svext(vbuf0, vbuf1, 14);
+      /* alternative way, did not help:
+      BufferVectorType src_0 = vbuf0;
+      BufferVectorType src_1 = svext(vbuf0, vbuf1, 1);
+      BufferVectorType src_2 = svext(vbuf0, vbuf1, 2);
+      BufferVectorType src_3 = svtbl2(svcreate2(vbuf0, vbuf1), t2_);
+      BufferVectorType src_4 = svext(vbuf0, vbuf1, 4);
+      BufferVectorType src_5 = svext(vbuf0, vbuf1, 5);
+      BufferVectorType src_6 = svtbl2(svcreate2(vbuf0, vbuf1), t3_);
+      BufferVectorType src_7 = svext(vbuf0, vbuf1, 7);
+      BufferVectorType src_8 = svext(vbuf0, vbuf1, 8);
+      BufferVectorType src_9 = svtbl2(svcreate2(vbuf0, vbuf1), t4_);
+      BufferVectorType src_10 = svext(vbuf0, vbuf1, 10);
+      BufferVectorType src_11 = svext(vbuf0, vbuf1, 11);
+      BufferVectorType src_12 = svext(vbuf0, vbuf1, 12);
+      BufferVectorType src_13 = svext(vbuf0, vbuf1, 13);
+      BufferVectorType src_14 = svext(vbuf0, vbuf1, 14);
+    */
+      filter_.horizontal_vector_path(svptrue_b32(), src_0, src_1, src_2, src_3,
+                                     src_4, src_5, src_6, src_7, src_8, src_9,
+                                     src_10, src_11, src_12, src_13, src_14,
+                                     &dst_rows.as_columns()[0]);
+    }
+
+    return process_len;
   }
 
   // Processing of horizontal borders is always scalar because border offsets
@@ -233,26 +361,12 @@ class SeparableFilter<FilterType, 15UL> {
       Rows<const BufferType> src_rows, Rows<DestinationType> dst_rows,
       BorderOffsets border_offsets,
       size_t index) const KLEIDICV_STREAMING_COMPATIBLE {
-    BufferType src[15];
-    src[0] = src_rows.at(0, border_offsets.c0())[index];
-    src[1] = src_rows.at(0, border_offsets.c1())[index];
-    src[2] = src_rows.at(0, border_offsets.c2())[index];
-    src[3] = src_rows.at(0, border_offsets.c3())[index];
-    src[4] = src_rows.at(0, border_offsets.c4())[index];
-    src[5] = src_rows.at(0, border_offsets.c5())[index];
-    src[6] = src_rows.at(0, border_offsets.c6())[index];
-    src[7] = src_rows.at(0, border_offsets.c7())[index];
-    src[8] = src_rows.at(0, border_offsets.c8())[index];
-    src[9] = src_rows.at(0, border_offsets.c9())[index];
-    src[10] = src_rows.at(0, border_offsets.c10())[index];
-    src[11] = src_rows.at(0, border_offsets.c11())[index];
-    src[12] = src_rows.at(0, border_offsets.c12())[index];
-    src[13] = src_rows.at(0, border_offsets.c13())[index];
-    src[14] = src_rows.at(0, border_offsets.c14())[index];
-    filter_.horizontal_scalar_path(src, &dst_rows[index]);
+    svbool_t pg_1 = BufferVecTraits::template svptrue_pat<SV_VL1>();
+    horizontal_vector_path(pg_1, src_rows, dst_rows, border_offsets, index);
   }
 
   FilterType filter_;
+  svuint32_t &t1_, &t2_, &t3_, &t4_;
 };  // end of class SeparableFilter<FilterType, 15UL>
 
 // Shorthand for 15x15 separable filters driver type.

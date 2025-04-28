@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <memory>
 
+#include "border_15x15.h"
 #include "border_types.h"
 #include "kleidicv/kleidicv.h"
 #include "kleidicv/types.h"
@@ -68,6 +69,21 @@ class SeparableFilterWorkspaceDeleter {
 //
 // Handling of borders is calculated based on offsets rather than setting up
 // suitably-sized buffers which could hold both borders and data.
+
+template <typename, typename = void>
+struct has_process_left_border : std::false_type {};
+
+extern const Rows<const uint32_t> _dummy_src;
+extern const Rows<uint8_t> _dummy_dst;
+extern const FixedBorderInfo15x15<uint8_t> _dummy_border;
+extern const size_t _dummy_width;
+
+template <typename F>
+struct has_process_left_border<
+    F, std::void_t<decltype(std::declval<F>().process_left_border(
+           _dummy_src, _dummy_dst, _dummy_border, _dummy_width))>>
+    : std::true_type {};
+
 class SeparableFilterWorkspace {
  public:
   // To avoid load/store penalties.
@@ -130,6 +146,34 @@ class SeparableFilterWorkspace {
                Rows<typename FilterType::DestinationType> dst_rows,
                size_t channels, typename FilterType::BorderType border_type,
                FilterType filter) KLEIDICV_STREAMING_COMPATIBLE {
+    switch (channels) {
+      case 1:
+        process_template<1>(rect, y_begin, y_end, src_rows, dst_rows,
+                            border_type, filter);
+        break;
+      case 2:
+        process_template<2>(rect, y_begin, y_end, src_rows, dst_rows,
+                            border_type, filter);
+        break;
+      case 3:
+        process_template<3>(rect, y_begin, y_end, src_rows, dst_rows,
+                            border_type, filter);
+        break;
+      case 4:
+        process_template<4>(rect, y_begin, y_end, src_rows, dst_rows,
+                            border_type, filter);
+        break;
+      default:
+        break;
+    }
+  }
+
+  template <size_t Channels, typename FilterType>
+  void process_template(Rectangle rect, size_t y_begin, size_t y_end,
+                        Rows<const typename FilterType::SourceType> src_rows,
+                        Rows<typename FilterType::DestinationType> dst_rows,
+                        typename FilterType::BorderType border_type,
+                        FilterType filter) KLEIDICV_STREAMING_COMPATIBLE {
     // Border helper which calculates border offsets.
     typename FilterType::BorderInfoType vertical_border{rect.height(),
                                                         border_type};
@@ -139,7 +183,7 @@ class SeparableFilterWorkspace {
     // Buffer rows which hold intermediate widened data.
     auto buffer_rows = Rows{reinterpret_cast<typename FilterType::BufferType *>(
                                 &data_[buffer_rows_offset_]),
-                            buffer_rows_stride_, channels};
+                            buffer_rows_stride_, Channels};
 
     // Vertical processing loop.
     for (size_t vertical_index = y_begin; vertical_index < y_end;
@@ -150,13 +194,14 @@ class SeparableFilterWorkspace {
       filter.process_vertical(rect.width(), src_rows.at(vertical_index),
                               buffer_rows, offsets);
       // Process in the horizontal direction last.
-      process_horizontal(rect.width(), buffer_rows, dst_rows.at(vertical_index),
-                         filter, horizontal_border);
+      process_horizontal<Channels>(rect.width(), buffer_rows,
+                                   dst_rows.at(vertical_index), filter,
+                                   horizontal_border);
     }
   }
 
  protected:
-  template <typename FilterType>
+  template <size_t Channels, typename FilterType>
   void process_horizontal(size_t width,
                           Rows<typename FilterType::BufferType> buffer_rows,
                           Rows<typename FilterType::DestinationType> dst_rows,
@@ -166,24 +211,34 @@ class SeparableFilterWorkspace {
     // Margin associated with the filter.
     constexpr size_t margin = filter.margin;
 
+    size_t processed = 0;
+
     // Process data affected by left border.
-    KLEIDICV_FORCE_LOOP_UNROLL
-    for (size_t horizontal_index = 0; horizontal_index < margin;
-         ++horizontal_index) {
-      auto offsets =
-          horizontal_border.offsets_with_left_border(horizontal_index);
-      filter.process_horizontal_borders(buffer_rows.at(0, horizontal_index),
-                                        dst_rows.at(0, horizontal_index),
-                                        offsets);
+    if constexpr (has_process_left_border<FilterType>::value) {
+      processed = filter.process_left_border<Channels>(
+          buffer_rows, dst_rows, horizontal_border, width);
     }
+    /*
+    if (processed == 0) {
+      KLEIDICV_FORCE_LOOP_UNROLL
+      for (size_t horizontal_index = 0; horizontal_index < margin;
+           ++horizontal_index) {
+        auto offsets =
+            horizontal_border.offsets_with_left_border(horizontal_index);
+        filter.process_horizontal_borders(buffer_rows.at(0, horizontal_index),
+                                          dst_rows.at(0, horizontal_index),
+                                          offsets);
+      }
+      processed = margin;
+    }*/
 
     // Process data which is not affected by any borders in bulk.
     {
-      size_t width_without_borders = width - (2 * margin);
+      size_t width_without_borders = width - margin - processed;
       auto offsets = horizontal_border.offsets_without_border();
       filter.process_horizontal(width_without_borders,
-                                buffer_rows.at(0, margin),
-                                dst_rows.at(0, margin), offsets);
+                                buffer_rows.at(0, processed),
+                                dst_rows.at(0, processed), offsets);
     }
 
     // Process data affected by right border.
