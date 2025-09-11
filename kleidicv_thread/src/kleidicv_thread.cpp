@@ -5,10 +5,12 @@
 #include "kleidicv_thread/kleidicv_thread.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <utility>
 #include <vector>
 
 #include "kleidicv/arithmetics/rotate.h"
@@ -23,9 +25,13 @@
 #include "kleidicv/filters/separable_filter_2d.h"
 #include "kleidicv/filters/sobel.h"
 #include "kleidicv/kleidicv.h"
+#include "kleidicv/resize/resize.h"
 #include "kleidicv/resize/resize_linear.h"
 #include "kleidicv/transform/remap.h"
 #include "kleidicv/transform/warp_perspective.h"
+#if KLEIDICV_ENABLE_SME
+#include "kleidicv/dispatch.h"
+#endif  // KLEIDICV_ENABLE_SME
 
 typedef std::function<kleidicv_error_t(unsigned, unsigned)> FunctionCallback;
 
@@ -88,6 +94,53 @@ inline kleidicv_error_t kleidicv_thread_unary_op_impl(
   };
   return parallel_batches(callback, mt, height);
 }
+
+#if KLEIDICV_ENABLE_SME
+const bool kHwCapsHasSme = kleidicv::hwcaps_has_sme(kleidicv::get_hwcaps());
+
+class SmeThreadLimiter {
+ public:
+  static std::pair<bool, kleidicv_error_t> try_to_run_sme_thread(
+      const std::function<kleidicv_error_t()> &callback) {
+    static SmeThreadLimiter sme_thread_limiter;
+
+    return sme_thread_limiter.try_to_run_sme_thread_(callback);
+  }
+
+ private:
+  SmeThreadLimiter() : available_sme_thread_num_{KLEIDICV_MAX_SME_THREADS} {};
+
+  std::pair<bool, kleidicv_error_t> try_to_run_sme_thread_(
+      const std::function<kleidicv_error_t()> &callback) {
+    int thread_num_local = available_sme_thread_num_.load();
+    // Attempt to atomically decrement available_sme_thread_num_ if we think we
+    // have more than zero threads, else update the local value.
+    while (thread_num_local > 0 &&
+           !available_sme_thread_num_.compare_exchange_strong(
+               thread_num_local, thread_num_local - 1)) {
+    }
+
+    if (thread_num_local > 0) {
+      // As exceptions are turned off at build time it is fine to run the
+      // callback and plainly increase the thread counter afterwards.
+      kleidicv_error_t r = callback();
+      available_sme_thread_num_++;
+      return std::make_pair(true, r);
+    }
+
+    return std::make_pair(false, kleidicv_error_t{});
+  }
+
+  std::atomic<int> available_sme_thread_num_;
+
+ public:
+  // These are not strictly needed as an object reference cannot be get outside
+  // the class, but as this class is a Singleton the reader might expect these.
+  SmeThreadLimiter(SmeThreadLimiter const &) = delete;
+  void operator=(SmeThreadLimiter const &) = delete;
+};  // end of class SmeThreadLimiter
+
+#endif  // KLEIDICV_ENABLE_SME
 
 template <typename SrcT, typename DstT, typename F, typename... Args>
 inline kleidicv_error_t kleidicv_thread_binary_op_impl(
@@ -608,6 +661,40 @@ kleidicv_error_t kleidicv_thread_gaussian_blur_u8(
   }
 
   if (kernel_width <= 7 || kernel_width == 15 || kernel_width == 21) {
+#if KLEIDICV_ENABLE_SME
+    if (kHwCapsHasSme) {
+      auto callback = [=](unsigned y_begin, unsigned y_end,
+                          kleidicv_filter_context_t *thread_context) {
+        auto sme_callback = [=]() {
+          return kleidicv::sme::gaussian_blur_fixed_stripe_u8(
+              src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+              channels, kernel_width, kernel_height, sigma_x, sigma_y,
+              *fixed_border_type, thread_context);
+        };
+
+        auto sme_call_result_pair =
+            SmeThreadLimiter::try_to_run_sme_thread(sme_callback);
+        if (sme_call_result_pair.first) {
+          return sme_call_result_pair.second;
+        }
+
+        // Reimplementing the dispatcher's decision.
+#if KLEIDICV_ENABLE_SVE2 && KLEIDICV_ALWAYS_ENABLE_SVE2
+        return kleidicv::sve2::gaussian_blur_fixed_stripe_u8(
+            src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+            channels, kernel_width, kernel_height, sigma_x, sigma_y,
+            *fixed_border_type, thread_context);
+#else
+        return kleidicv::neon::gaussian_blur_fixed_stripe_u8(
+            src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+            channels, kernel_width, kernel_height, sigma_x, sigma_y,
+            *fixed_border_type, thread_context);
+#endif
+      };
+      return kleidicv_thread_filter(callback, width, height, channels,
+                                    kernel_width, kernel_height, context, mt);
+    }
+#endif
     auto callback = [=](size_t y_begin, size_t y_end,
                         kleidicv_filter_context_t *thread_context) {
       return kleidicv_gaussian_blur_fixed_stripe_u8(
@@ -744,6 +831,36 @@ kleidicv_error_t kleidicv_thread_sobel_3x3_horizontal_s16_u8(
     return KLEIDICV_ERROR_NOT_IMPLEMENTED;
   }
 
+#if KLEIDICV_ENABLE_SME
+  if (kHwCapsHasSme) {
+    auto callback = [=](unsigned y_begin, unsigned y_end) {
+      auto sme_callback = [=]() {
+        return kleidicv::sme::sobel_3x3_horizontal_stripe_s16_u8(
+            src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+            channels);
+      };
+
+      auto sme_call_result_pair =
+          SmeThreadLimiter::try_to_run_sme_thread(sme_callback);
+      if (sme_call_result_pair.first) {
+        return sme_call_result_pair.second;
+      }
+
+      // Reimplementing the dispatcher's decision.
+#if KLEIDICV_ENABLE_SVE2 && KLEIDICV_ALWAYS_ENABLE_SVE2
+      return kleidicv::sve2::sobel_3x3_horizontal_stripe_s16_u8(
+          src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+          channels);
+#else
+      return kleidicv::neon::sobel_3x3_horizontal_stripe_s16_u8(
+          src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+          channels);
+#endif
+    };
+    return parallel_batches(callback, mt, height);
+  }
+#endif
+
   auto callback = [=](unsigned y_begin, unsigned y_end) {
     return kleidicv_sobel_3x3_horizontal_stripe_s16_u8(
         src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
@@ -768,6 +885,36 @@ kleidicv_error_t kleidicv_thread_median_blur_u8(
   }
 
   if (kernel_width <= 7) {
+#if KLEIDICV_ENABLE_SME
+    if (kHwCapsHasSme) {
+      auto callback = [=](unsigned y_begin, unsigned y_end) {
+        auto sme_callback = [=]() {
+          return kleidicv::sme::median_blur_sorting_network_stripe<uint8_t>(
+              src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+              channels, kernel_width, kernel_height, fixed_border_type);
+        };
+
+        auto sme_call_result_pair =
+            SmeThreadLimiter::try_to_run_sme_thread(sme_callback);
+        if (sme_call_result_pair.first) {
+          return sme_call_result_pair.second;
+        }
+
+        // Reimplementing the dispatcher's decision.
+#if KLEIDICV_ENABLE_SVE2 && KLEIDICV_ALWAYS_ENABLE_SVE2
+        return kleidicv::sve2::median_blur_sorting_network_stripe<uint8_t>(
+            src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+            channels, kernel_width, kernel_height, fixed_border_type);
+#else
+        return kleidicv::neon::median_blur_sorting_network_stripe<uint8_t>(
+            src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+            channels, kernel_width, kernel_height, fixed_border_type);
+#endif
+      };
+      return parallel_batches(callback, mt, height);
+    }
+#endif
+
     auto callback = [=](unsigned y_begin, unsigned y_end) {
       return kleidicv_median_blur_sorting_network_stripe_u8(
           src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
@@ -808,6 +955,36 @@ kleidicv_error_t kleidicv_thread_median_blur_s16(
     return checks_result;
   }
 
+#if KLEIDICV_ENABLE_SME
+  if (kHwCapsHasSme) {
+    auto callback = [=](unsigned y_begin, unsigned y_end) {
+      auto sme_callback = [=]() {
+        return kleidicv::sme::median_blur_sorting_network_stripe<int16_t>(
+            src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+            channels, kernel_width, kernel_height, fixed_border_type);
+      };
+
+      auto sme_call_result_pair =
+          SmeThreadLimiter::try_to_run_sme_thread(sme_callback);
+      if (sme_call_result_pair.first) {
+        return sme_call_result_pair.second;
+      }
+
+      // Reimplementing the dispatcher's decision.
+#if KLEIDICV_ENABLE_SVE2 && KLEIDICV_ALWAYS_ENABLE_SVE2
+      return kleidicv::sve2::median_blur_sorting_network_stripe<int16_t>(
+          src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+          channels, kernel_width, kernel_height, fixed_border_type);
+#else
+      return kleidicv::neon::median_blur_sorting_network_stripe<int16_t>(
+          src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+          channels, kernel_width, kernel_height, fixed_border_type);
+#endif
+    };
+    return parallel_batches(callback, mt, height);
+  }
+#endif
+
   auto callback = [=](unsigned y_begin, unsigned y_end) {
     return kleidicv_median_blur_sorting_network_stripe_s16(
         src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
@@ -830,6 +1007,36 @@ kleidicv_error_t kleidicv_thread_median_blur_u16(
   if (checks_result != KLEIDICV_OK) {
     return checks_result;
   }
+
+#if KLEIDICV_ENABLE_SME
+  if (kHwCapsHasSme) {
+    auto callback = [=](unsigned y_begin, unsigned y_end) {
+      auto sme_callback = [=]() {
+        return kleidicv::sme::median_blur_sorting_network_stripe<uint16_t>(
+            src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+            channels, kernel_width, kernel_height, fixed_border_type);
+      };
+
+      auto sme_call_result_pair =
+          SmeThreadLimiter::try_to_run_sme_thread(sme_callback);
+      if (sme_call_result_pair.first) {
+        return sme_call_result_pair.second;
+      }
+
+      // Reimplementing the dispatcher's decision.
+#if KLEIDICV_ENABLE_SVE2 && KLEIDICV_ALWAYS_ENABLE_SVE2
+      return kleidicv::sve2::median_blur_sorting_network_stripe<uint16_t>(
+          src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+          channels, kernel_width, kernel_height, fixed_border_type);
+#else
+      return kleidicv::neon::median_blur_sorting_network_stripe<uint16_t>(
+          src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+          channels, kernel_width, kernel_height, fixed_border_type);
+#endif
+    };
+    return parallel_batches(callback, mt, height);
+  }
+#endif
 
   auto callback = [=](unsigned y_begin, unsigned y_end) {
     return kleidicv_median_blur_sorting_network_stripe_u16(
@@ -854,6 +1061,35 @@ kleidicv_error_t kleidicv_thread_median_blur_f32(
     return checks_result;
   }
 
+#if KLEIDICV_ENABLE_SME
+  if (kHwCapsHasSme) {
+    auto callback = [=](unsigned y_begin, unsigned y_end) {
+      auto sme_callback = [=]() {
+        return kleidicv::sme::median_blur_sorting_network_stripe<float>(
+            src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+            channels, kernel_width, kernel_height, fixed_border_type);
+      };
+
+      auto sme_call_result_pair =
+          SmeThreadLimiter::try_to_run_sme_thread(sme_callback);
+      if (sme_call_result_pair.first) {
+        return sme_call_result_pair.second;
+      }
+
+      // Reimplementing the dispatcher's decision.
+#if KLEIDICV_ENABLE_SVE2 && KLEIDICV_ALWAYS_ENABLE_SVE2
+      return kleidicv::sve2::median_blur_sorting_network_stripe<float>(
+          src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+          channels, kernel_width, kernel_height, fixed_border_type);
+#else
+      return kleidicv::neon::median_blur_sorting_network_stripe<float>(
+          src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+          channels, kernel_width, kernel_height, fixed_border_type);
+#endif
+    };
+    return parallel_batches(callback, mt, height);
+  }
+#endif
   auto callback = [=](unsigned y_begin, unsigned y_end) {
     return kleidicv_median_blur_sorting_network_stripe_f32(
         src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
@@ -869,6 +1105,36 @@ kleidicv_error_t kleidicv_thread_sobel_3x3_vertical_s16_u8(
   if (!kleidicv::sobel_is_implemented(width, height, 3)) {
     return KLEIDICV_ERROR_NOT_IMPLEMENTED;
   }
+
+#if KLEIDICV_ENABLE_SME
+  if (kHwCapsHasSme) {
+    auto callback = [=](unsigned y_begin, unsigned y_end) {
+      auto sme_callback = [=]() {
+        return kleidicv::sme::sobel_3x3_vertical_stripe_s16_u8(
+            src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+            channels);
+      };
+
+      auto sme_call_result_pair =
+          SmeThreadLimiter::try_to_run_sme_thread(sme_callback);
+      if (sme_call_result_pair.first) {
+        return sme_call_result_pair.second;
+      }
+
+      // Reimplementing the dispatcher's decision.
+#if KLEIDICV_ENABLE_SVE2 && KLEIDICV_ALWAYS_ENABLE_SVE2
+      return kleidicv::sve2::sobel_3x3_vertical_stripe_s16_u8(
+          src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+          channels);
+#else
+      return kleidicv::neon::sobel_3x3_vertical_stripe_s16_u8(
+          src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
+          channels);
+#endif
+    };
+    return parallel_batches(callback, mt, height);
+  }
+#endif
 
   auto callback = [=](unsigned y_begin, unsigned y_end) {
     return kleidicv_sobel_3x3_vertical_stripe_s16_u8(src, src_stride, dst,
@@ -912,6 +1178,36 @@ kleidicv_error_t kleidicv_thread_resize_to_quarter_u8(
       return KLEIDICV_OK;
     }
 
+#if KLEIDICV_ENABLE_SME
+    if (kHwCapsHasSme) {
+      auto sme_callback = [=]() {
+        return kleidicv::sme::resize_to_quarter_u8(
+            src + src_begin * src_stride, src_stride, src_width,
+            src_end - src_begin, dst + dst_begin * dst_stride, dst_stride,
+            dst_width, dst_end - dst_begin);
+      };
+
+      auto sme_call_result_pair =
+          SmeThreadLimiter::try_to_run_sme_thread(sme_callback);
+      if (sme_call_result_pair.first) {
+        return sme_call_result_pair.second;
+      }
+
+      // Reimplementing the dispatcher's decision.
+#if KLEIDICV_ENABLE_SVE2 && KLEIDICV_ALWAYS_ENABLE_SVE2
+      return kleidicv::sve2::resize_to_quarter_u8(
+          src + src_begin * src_stride, src_stride, src_width,
+          src_end - src_begin, dst + dst_begin * dst_stride, dst_stride,
+          dst_width, dst_end - dst_begin);
+#else
+      return kleidicv::neon::resize_to_quarter_u8(
+          src + src_begin * src_stride, src_stride, src_width,
+          src_end - src_begin, dst + dst_begin * dst_stride, dst_stride,
+          dst_width, dst_end - dst_begin);
+#endif
+    }
+#endif
+
     return kleidicv_resize_to_quarter_u8(
         src + src_begin * src_stride, src_stride, src_width,
         src_end - src_begin, dst + dst_begin * dst_stride, dst_stride,
@@ -928,6 +1224,40 @@ kleidicv_error_t kleidicv_thread_resize_linear_u8(
                                                  dst_width, dst_height)) {
     return KLEIDICV_ERROR_NOT_IMPLEMENTED;
   }
+
+#if KLEIDICV_ENABLE_SME
+  if (kHwCapsHasSme) {
+    auto callback = [=](unsigned y_begin, unsigned y_end) {
+      auto sme_callback = [=]() {
+        return kleidicv::sme::resize_linear_stripe_u8(
+            src, src_stride, src_width, src_height, y_begin,
+            std::min<size_t>(src_height, y_end + 1), dst, dst_stride, dst_width,
+            dst_height);
+      };
+
+      auto sme_call_result_pair =
+          SmeThreadLimiter::try_to_run_sme_thread(sme_callback);
+      if (sme_call_result_pair.first) {
+        return sme_call_result_pair.second;
+      }
+
+      // Reimplementing the dispatcher's decision.
+#if KLEIDICV_ENABLE_SVE2 && KLEIDICV_ALWAYS_ENABLE_SVE2
+      return kleidicv::sve2::resize_linear_stripe_u8(
+          src, src_stride, src_width, src_height, y_begin,
+          std::min<size_t>(src_height, y_end + 1), dst, dst_stride, dst_width,
+          dst_height);
+#else
+      return kleidicv::neon::resize_linear_stripe_u8(
+          src, src_stride, src_width, src_height, y_begin,
+          std::min<size_t>(src_height, y_end + 1), dst, dst_stride, dst_width,
+          dst_height);
+#endif
+    };
+    return parallel_batches(callback, mt, std::max<size_t>(1, src_height - 1));
+  }
+#endif
+
   auto callback = [=](unsigned y_begin, unsigned y_end) {
     return kleidicv_resize_linear_stripe_u8(
         src, src_stride, src_width, src_height, y_begin,
@@ -945,6 +1275,40 @@ kleidicv_error_t kleidicv_thread_resize_linear_f32(
                                                   dst_width, dst_height)) {
     return KLEIDICV_ERROR_NOT_IMPLEMENTED;
   }
+
+#if KLEIDICV_ENABLE_SME
+  if (kHwCapsHasSme) {
+    auto callback = [=](unsigned y_begin, unsigned y_end) {
+      auto sme_callback = [=]() {
+        return kleidicv::sme::resize_linear_stripe_f32(
+            src, src_stride, src_width, src_height, y_begin,
+            std::min<size_t>(src_height, y_end + 1), dst, dst_stride, dst_width,
+            dst_height);
+      };
+
+      auto sme_call_result_pair =
+          SmeThreadLimiter::try_to_run_sme_thread(sme_callback);
+      if (sme_call_result_pair.first) {
+        return sme_call_result_pair.second;
+      }
+
+      // Reimplementing the dispatcher's decision.
+#if KLEIDICV_ENABLE_SVE2 && KLEIDICV_ALWAYS_ENABLE_SVE2
+      return kleidicv::sve2::resize_linear_stripe_f32(
+          src, src_stride, src_width, src_height, y_begin,
+          std::min<size_t>(src_height, y_end + 1), dst, dst_stride, dst_width,
+          dst_height);
+#else
+      return kleidicv::neon::resize_linear_stripe_f32(
+          src, src_stride, src_width, src_height, y_begin,
+          std::min<size_t>(src_height, y_end + 1), dst, dst_stride, dst_width,
+          dst_height);
+#endif
+    };
+    return parallel_batches(callback, mt, std::max<size_t>(1, src_height - 1));
+  }
+#endif
+
   auto callback = [=](unsigned y_begin, unsigned y_end) {
     return kleidicv_resize_linear_stripe_f32(
         src, src_stride, src_width, src_height, y_begin,
