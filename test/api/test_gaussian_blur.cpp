@@ -308,7 +308,7 @@ TYPED_TEST(GaussianBlur, 7x7_CustomSigma) {
       .test_with_generated_mask();
 }
 
-// 11x11 use the generic solution.
+// 11x11 use the "ArbitrarySizeKernel" solution.
 TYPED_TEST(GaussianBlur, 11x11_CustomSigma) {
   using KernelTestParams = GaussianBlurKernelTestParams<TypeParam, 11>;
   // TODO kReplicateBorder is temporary until we implement all borders
@@ -344,7 +344,8 @@ TYPED_TEST(GaussianBlur, 15x15_CustomSigma) {
 // Tests gaussian_blur_21x21_<input_type> API. It always uses CustomSigma.
 TYPED_TEST(GaussianBlur, 21x21_CustomSigma) {
   using KernelTestParams = GaussianBlurKernelTestParams<TypeParam, 21>;
-  // TODO kReplicateBorder is temporary until we implement all borders
+  // TODO kAllBorders is temporary until we implement all
+  // borders
   GaussianBlurTest{KernelTestParams{}, minimal_array_layouts_for_fixed,
                    kAllBorders, kToleranceOne}
       .test_with_generated_mask();

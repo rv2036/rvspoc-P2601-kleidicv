@@ -5,9 +5,9 @@
 #ifndef KLEIDICV_GAUSSIAN_BLUR_SC_H
 #define KLEIDICV_GAUSSIAN_BLUR_SC_H
 
-#include <array>
 #include <cassert>
 
+#include "kleidicv/ctypes.h"
 #include "kleidicv/filters/gaussian_blur.h"
 #include "kleidicv/filters/separable_filter_15x15_sc.h"
 #include "kleidicv/filters/separable_filter_21x21_sc.h"
@@ -15,7 +15,10 @@
 #include "kleidicv/filters/separable_filter_5x5_sc.h"
 #include "kleidicv/filters/separable_filter_7x7_sc.h"
 #include "kleidicv/filters/sigma.h"
+#include "kleidicv/sve2.h"
+#include "kleidicv/workspace/border_types.h"
 #include "kleidicv/workspace/separable.h"
+#include "separable_sc.h"
 
 #if KLEIDICV_TARGET_SME || KLEIDICV_TARGET_SME2
 #include <arm_sme.h>
@@ -274,18 +277,7 @@ class GaussianBlur<uint8_t, KernelSize, false> {
 
   void vertical_scalar_path(const SourceType src[KernelSize],
                             BufferType *dst) const KLEIDICV_STREAMING {
-    uint32_t acc = static_cast<uint32_t>(src[kHalfKernelSize - 1]) *
-                   half_kernel_[kHalfKernelSize - 1];
-
-    // Optimization to avoid unnecessary branching in vector code.
-    KLEIDICV_FORCE_LOOP_UNROLL
-    for (size_t i = 0; i < kHalfKernelSize - 1; i++) {
-      acc += (static_cast<uint32_t>(src[i]) +
-              static_cast<uint32_t>(src[KernelSize - i - 1])) *
-             half_kernel_[i];
-    }
-
-    dst[0] = static_cast<BufferType>(rounding_shift_right(acc, 8));
+    common_scalar_path(src, dst);
   }
 
   void horizontal_vector_path(
@@ -296,7 +288,7 @@ class GaussianBlur<uint8_t, KernelSize, false> {
 
   void horizontal_scalar_path(const BufferType src[KernelSize],
                               DestinationType *dst) const KLEIDICV_STREAMING {
-    vertical_scalar_path(src, dst);
+    common_scalar_path(src, dst);
   }
 
  private:
@@ -329,6 +321,22 @@ class GaussianBlur<uint8_t, KernelSize, false> {
     svst1(pg, &dst[0], result);
   }
 
+  void common_scalar_path(const SourceType src[KernelSize],
+                          BufferType *dst) const KLEIDICV_STREAMING {
+    uint32_t acc = static_cast<uint32_t>(src[kHalfKernelSize - 1]) *
+                   half_kernel_[kHalfKernelSize - 1];
+
+    // Avoid unnecessary branching in vector code.
+    KLEIDICV_FORCE_LOOP_UNROLL
+    for (size_t i = 0; i < kHalfKernelSize - 1; i++) {
+      acc += (static_cast<uint32_t>(src[i]) +
+              static_cast<uint32_t>(src[KernelSize - i - 1])) *
+             half_kernel_[i];
+    }
+
+    dst[0] = static_cast<BufferType>(rounding_shift_right(acc, 8));
+  }
+
   const uint16_t *half_kernel_;
 };  // end of class GaussianBlur<uint8_t, KernelSize, false>
 
@@ -346,9 +354,13 @@ static kleidicv_error_t gaussian_blur_fixed_kernel_size(
   if constexpr (IsBinomial) {
     GaussianBlurFilter blur;
     SeparableFilter<GaussianBlurFilter, KernelSize> filter{blur};
+#if KLEIDICV_TARGET_SME
+    process_using_bordermaker(workspace, rect, y_begin, y_end, src_rows,
+                              dst_rows, channels, border_type, filter);
+#else
     workspace->process(rect, y_begin, y_end, src_rows, dst_rows, channels,
                        border_type, filter);
-
+#endif
     return KLEIDICV_OK;
   } else {
     constexpr size_t kHalfKernelSize = get_half_kernel_size(KernelSize);
@@ -359,8 +371,13 @@ static kleidicv_error_t gaussian_blur_fixed_kernel_size(
     if (half_kernel[kHalfKernelSize - 1] < 256) {
       GaussianBlurFilter blur(half_kernel);
       SeparableFilter<GaussianBlurFilter, KernelSize> filter{blur};
+#if KLEIDICV_TARGET_SME
+      process_using_bordermaker(workspace, rect, y_begin, y_end, src_rows,
+                                dst_rows, channels, border_type, filter);
+#else
       workspace->process(rect, y_begin, y_end, src_rows, dst_rows, channels,
                          border_type, filter);
+#endif
     } else {
       for (size_t row = y_begin; row < y_end; ++row) {
 #if KLEIDICV_TARGET_SME && defined(__ANDROID__)

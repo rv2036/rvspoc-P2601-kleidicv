@@ -8,8 +8,8 @@
 #include "kleidicv/filters/separable_filter_3x3_sc.h"
 #include "kleidicv/filters/sobel.h"
 #include "kleidicv/kleidicv.h"
-#include "kleidicv/sve2.h"
 #include "kleidicv/workspace/separable.h"
+#include "separable_sc.h"
 
 namespace KLEIDICV_TARGET_NAMESPACE {
 
@@ -137,15 +137,22 @@ static kleidicv_error_t sobel_3x3_horizontal_stripe_s16_u8_sc(
   Rows<int16_t> dst_rows{dst, dst_stride, channels};
 
   auto workspace =
-      SeparableFilterWorkspace::create(rect, channels, sizeof(int16_t));
+      SeparableFilterWorkspace::create(rect, channels, sizeof(int16_t), 3);
   if (!workspace) {
     return KLEIDICV_ERROR_ALLOCATION;
   }
 
   HorizontalSobel3x3<uint8_t> horizontal_sobel;
   SeparableFilter3x3<HorizontalSobel3x3<uint8_t>> filter{horizontal_sobel};
+#if KLEIDICV_TARGET_SME
+  process_using_bordermaker(workspace.get(), rect, y_begin, y_end, src_rows,
+                            dst_rows, channels, FixedBorderType::REPLICATE,
+                            filter);
+#else
   workspace->process(rect, y_begin, y_end, src_rows, dst_rows, channels,
                      FixedBorderType::REPLICATE, filter);
+#endif
+
   return KLEIDICV_OK;
 }
 
@@ -167,15 +174,21 @@ static kleidicv_error_t sobel_3x3_vertical_stripe_s16_u8_sc(
   Rows<int16_t> dst_rows{dst, dst_stride, channels};
 
   auto workspace =
-      SeparableFilterWorkspace::create(rect, channels, sizeof(int16_t));
+      SeparableFilterWorkspace::create(rect, channels, sizeof(int16_t), 3);
   if (!workspace) {
     return KLEIDICV_ERROR_ALLOCATION;
   }
 
   VerticalSobel3x3<uint8_t> vertical_sobel;
   SeparableFilter3x3<VerticalSobel3x3<uint8_t>> filter{vertical_sobel};
+#if KLEIDICV_TARGET_SME
+  process_using_bordermaker(workspace.get(), rect, y_begin, y_end, src_rows,
+                            dst_rows, channels, FixedBorderType::REPLICATE,
+                            filter);
+#else
   workspace->process(rect, y_begin, y_end, src_rows, dst_rows, channels,
                      FixedBorderType::REPLICATE, filter);
+#endif
   return KLEIDICV_OK;
 }
 
