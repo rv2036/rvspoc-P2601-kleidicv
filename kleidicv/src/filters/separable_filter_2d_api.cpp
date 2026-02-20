@@ -81,8 +81,9 @@ kleidicv_error_t kleidicv_filter_context_create(
   // just use the largest possible size out of all available operations.
   constexpr size_t intermediate_size = sizeof(uint32_t);
   auto workspace = SeparableFilterWorkspace::create(
-      Rectangle{max_image_width, max_image_height}, max_channels,
-      intermediate_size);
+      Rectangle{max_image_width, max_image_height},
+      max_channels, intermediate_size);
+
   if (!workspace) {
     *context = nullptr;
     return KLEIDICV_ERROR_ALLOCATION;
