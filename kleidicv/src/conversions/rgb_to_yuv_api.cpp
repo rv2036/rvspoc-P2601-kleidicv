@@ -8,11 +8,11 @@
 
 #define KLEIDICV_DEFINE_C_API_WITH_SME2(name, partialname)              \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                                 \
-      name, &kleidicv::neon::partialname, &kleidicv::sve2::partialname, \
+      name, &KLEIDICV_PRIMARY_BACKEND_NAMESPACE::partialname, &kleidicv::sve2::partialname, \
       &kleidicv::sme::partialname, &kleidicv::sme2::partialname)
 
 #define KLEIDICV_DEFINE_C_API_WITHOUT_SME2(name, partialname)              \
-  KLEIDICV_MULTIVERSION_C_API_WITH_SME(name, &kleidicv::neon::partialname, \
+  KLEIDICV_MULTIVERSION_C_API_WITH_SME(name, &KLEIDICV_PRIMARY_BACKEND_NAMESPACE::partialname, \
                                        &kleidicv::sve2::partialname,       \
                                        &kleidicv::sme::partialname, nullptr)
 

@@ -107,7 +107,7 @@ KLEIDICV_API_DECLARATION(kleidicv_median_blur_large_hist_stripe_u8,
 
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME {
 template <typename T>
 kleidicv_error_t median_blur_sorting_network_stripe(
     const T *src, size_t src_stride, T *dst, size_t dst_stride, size_t width,
@@ -123,7 +123,7 @@ kleidicv_error_t median_blur_large_hist_stripe_u8(
     const uint8_t *src, size_t src_stride, uint8_t *dst, size_t dst_stride,
     size_t width, size_t height, size_t y_begin, size_t y_end, size_t channels,
     size_t kernel_width, size_t kernel_height, FixedBorderType border_type);
-}  // namespace neon
+}  // namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME
 
 namespace sve2 {
 

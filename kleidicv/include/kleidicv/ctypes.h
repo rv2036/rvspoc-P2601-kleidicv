@@ -17,8 +17,12 @@
 #endif  // __cplusplus
 
 // This is defined in arm_neon.h or arm_sve.h, but we need it before including
-// those.
+// those. RISC-V uses the standard C half type instead of __fp16.
+#if defined(__riscv)
+typedef _Float16 float16_t;
+#else
 typedef __fp16 float16_t;
+#endif
 
 #include "kleidicv/config.h"
 

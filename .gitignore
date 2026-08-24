@@ -5,3 +5,4 @@
 build/
 public/
 disasm*.txt
+__pycache__/

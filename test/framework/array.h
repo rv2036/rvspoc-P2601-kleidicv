@@ -9,12 +9,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cmath>
 #include <cstring>
 #include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -23,6 +25,15 @@
 #include "framework/utils.h"
 
 namespace test {
+
+template <typename T>
+auto printable_value(T value) {
+  if constexpr (std::is_integral_v<T>) {
+    return +value;
+  } else {
+    return static_cast<double>(value);
+  }
+}
 
 // A simple two-dimensional array representation.
 template <typename ElementType>
@@ -216,7 +227,9 @@ class Array2D : public TwoDimensional<ElementType> {
           if (rhs[0] == 0.0) {
             error = lhs[0];
           } else {
-            error = std::abs((lhs[0] - rhs[0]) / rhs[0]);
+            error = static_cast<ElementType>(std::abs(
+                (static_cast<float>(lhs[0]) - static_cast<float>(rhs[0])) /
+                static_cast<float>(rhs[0])));
           }
         }
         if (error > threshold) {
@@ -379,7 +392,7 @@ class Array2D : public TwoDimensional<ElementType> {
 };  // end of class Array2D<ElementType>
 
 // Compares two Array2D objects for (near-)equality.
-// Unary + is used to ensure values are printed as integers, not chars
+// Values are widened before streaming so narrow and float16 types are portable.
 #define EXPECT_EQ_ARRAY2D_WITH_TOLERANCE(threshold, lhs, rhs)       \
   do {                                                              \
     ASSERT_EQ((lhs).width(), (rhs).width())                         \
@@ -393,8 +406,9 @@ class Array2D : public TwoDimensional<ElementType> {
       auto [row, col] = *mismatch;                                  \
       GTEST_FAIL() << "Mismatch at (row=" << row << ", col=" << col \
                    << "): " << std::hex << std::showbase            \
-                   << +(lhs).at(row, col)[0] << " vs "              \
-                   << +(rhs).at(row, col)[0] << "." << std::endl;   \
+                   << test::printable_value((lhs).at(row, col)[0]) << " vs " \
+                   << test::printable_value((rhs).at(row, col)[0])       \
+                   << "." << std::endl;                                  \
     }                                                               \
   } while (0 != 0)
 

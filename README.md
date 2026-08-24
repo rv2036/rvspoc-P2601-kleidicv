@@ -19,5 +19,6 @@ It is designed to be simple to integrate into a wide variety of projects.
 * [C API documentation](https://kleidi.sites.arm.com/kleidicv/)
 * [Benchmarking](doc/benchmark.md)
 * [Testing](doc/test.md)
+* [P2601 RVV 提交前交付包](doc/rvspoc/README.md)
 * [Contributing](doc/contributing.md)
 * [Integration](doc/integration.md)

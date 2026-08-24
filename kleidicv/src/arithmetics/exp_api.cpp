@@ -8,13 +8,13 @@
 
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME {
 
 template <typename T>
 kleidicv_error_t exp(const T* src, size_t src_stride, T* dst, size_t dst_stride,
                      size_t width, size_t height);
 
-}  // namespace neon
+}  // namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME
 
 namespace sve2 {
 
@@ -44,7 +44,7 @@ kleidicv_error_t exp(const T* src, size_t src_stride, T* dst, size_t dst_stride,
 
 #define KLEIDICV_DEFINE_C_API(name, type)                           \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                             \
-      name, &kleidicv::neon::exp<type>, &kleidicv::sve2::exp<type>, \
+      name, &KLEIDICV_PRIMARY_BACKEND_NAMESPACE::exp<type>, &kleidicv::sve2::exp<type>, \
       &kleidicv::sme::exp<type>, &kleidicv::sme2::exp<type>)
 
 KLEIDICV_DEFINE_C_API(kleidicv_exp_f32, float);

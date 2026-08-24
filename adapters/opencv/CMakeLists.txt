@@ -41,35 +41,44 @@ set_target_properties(kleidicv_thread
 )
 
 if(NOT BUILD_SHARED_LIBS)
-  ocv_install_target(kleidicv_neon
-    EXPORT OpenCVModules
-    ARCHIVE
-    DESTINATION ${OPENCV_3P_LIB_INSTALL_PATH}
-    COMPONENT dev
-  )
-  if(KLEIDICV_ENABLE_SVE2)
-    ocv_install_target(kleidicv_sve2
+  if(CMAKE_SYSTEM_PROCESSOR MATCHES "riscv")
+    ocv_install_target(kleidicv_rvv
       EXPORT OpenCVModules
       ARCHIVE
       DESTINATION ${OPENCV_3P_LIB_INSTALL_PATH}
       COMPONENT dev
     )
-  endif()
-  if(KLEIDICV_ENABLE_SME)
-    ocv_install_target(kleidicv_sme
+  else()
+    ocv_install_target(kleidicv_neon
       EXPORT OpenCVModules
       ARCHIVE
       DESTINATION ${OPENCV_3P_LIB_INSTALL_PATH}
       COMPONENT dev
     )
-  endif()
-  if(KLEIDICV_ENABLE_SME2)
-    ocv_install_target(kleidicv_sme2
-      EXPORT OpenCVModules
-      ARCHIVE
-      DESTINATION ${OPENCV_3P_LIB_INSTALL_PATH}
-      COMPONENT dev
-    )
+    if(KLEIDICV_ENABLE_SVE2)
+      ocv_install_target(kleidicv_sve2
+        EXPORT OpenCVModules
+        ARCHIVE
+        DESTINATION ${OPENCV_3P_LIB_INSTALL_PATH}
+        COMPONENT dev
+      )
+    endif()
+    if(KLEIDICV_ENABLE_SME)
+      ocv_install_target(kleidicv_sme
+        EXPORT OpenCVModules
+        ARCHIVE
+        DESTINATION ${OPENCV_3P_LIB_INSTALL_PATH}
+        COMPONENT dev
+      )
+    endif()
+    if(KLEIDICV_ENABLE_SME2)
+      ocv_install_target(kleidicv_sme2
+        EXPORT OpenCVModules
+        ARCHIVE
+        DESTINATION ${OPENCV_3P_LIB_INSTALL_PATH}
+        COMPONENT dev
+      )
+    endif()
   endif()
   ocv_install_target(kleidicv
     EXPORT OpenCVModules

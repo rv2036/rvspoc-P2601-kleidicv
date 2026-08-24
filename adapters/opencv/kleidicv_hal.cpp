@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cfloat>
 #include <cstddef>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -1118,6 +1119,18 @@ int convertScale(const uchar *src_data, size_t src_step, uchar *dst_data,
                  size_t dst_step, int width, int height, int src_depth,
                  int dst_depth, double scale, double shift) {
   auto mt = get_multithreading();
+  auto fix_opencv_nan = [&](uint8_t value) {
+    for (int y = 0; y < height; ++y) {
+      const auto *src_row = reinterpret_cast<const float *>(
+          reinterpret_cast<const uint8_t *>(src_data) + y * src_step);
+      auto *dst_row = dst_data + y * dst_step;
+      for (int x = 0; x < width; ++x) {
+        if (std::isnan(src_row[x])) {
+          dst_row[x] = value;
+        }
+      }
+    }
+  };
 
   // scaling only
   if (src_depth == dst_depth) {
@@ -1173,15 +1186,23 @@ int convertScale(const uchar *src_data, size_t src_step, uchar *dst_data,
   if (scale == 1.0 && shift == 0.0) {
     // float32 to int8
     if (src_depth == CV_32F && dst_depth == CV_8S) {
-      return convert_error(kleidicv_thread_f32_to_s8(
+      const int result = convert_error(kleidicv_thread_f32_to_s8(
           reinterpret_cast<const float *>(src_data), src_step,
           reinterpret_cast<int8_t *>(dst_data), dst_step, width, height, mt));
+      if (result == CV_HAL_ERROR_OK) {
+        fix_opencv_nan(127);
+      }
+      return result;
     }
     // float32 to uint8
     if (src_depth == CV_32F && dst_depth == CV_8U) {
-      return convert_error(kleidicv_thread_f32_to_u8(
+      const int result = convert_error(kleidicv_thread_f32_to_u8(
           reinterpret_cast<const float *>(src_data), src_step,
           reinterpret_cast<uint8_t *>(dst_data), dst_step, width, height, mt));
+      if (result == CV_HAL_ERROR_OK) {
+        fix_opencv_nan(255);
+      }
+      return result;
     }
     // int8 to float32
     if (src_depth == CV_8S && dst_depth == CV_32F) {

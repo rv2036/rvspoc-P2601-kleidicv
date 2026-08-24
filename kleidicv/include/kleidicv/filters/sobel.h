@@ -31,14 +31,14 @@ inline bool sobel_is_implemented(size_t width, size_t height,
   return width >= kernel_size - 1 && height >= kernel_size - 1;
 }
 
-namespace neon {
+namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME {
 kleidicv_error_t sobel_3x3_horizontal_stripe_s16_u8(
     const uint8_t *src, size_t src_stride, int16_t *dst, size_t dst_stride,
     size_t width, size_t height, size_t y_begin, size_t y_end, size_t channels);
 kleidicv_error_t sobel_3x3_vertical_stripe_s16_u8(
     const uint8_t *src, size_t src_stride, int16_t *dst, size_t dst_stride,
     size_t width, size_t height, size_t y_begin, size_t y_end, size_t channels);
-}  // namespace neon
+}  // namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME
 
 namespace sve2 {
 kleidicv_error_t sobel_3x3_horizontal_stripe_s16_u8(

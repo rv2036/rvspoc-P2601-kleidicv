@@ -43,7 +43,7 @@ inline bool warp_perspective_is_implemented(
   }
 }
 
-namespace neon {
+namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME {
 
 template <typename T>
 kleidicv_error_t warp_perspective_stripe(
@@ -52,7 +52,7 @@ kleidicv_error_t warp_perspective_stripe(
     size_t y_begin, size_t y_end, const float transformation[9],
     size_t channels, kleidicv_interpolation_type_t interpolation,
     kleidicv_border_type_t border_type, const T *border_value);
-}  // namespace neon
+}  // namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME
 
 namespace sve2 {
 

@@ -94,7 +94,7 @@ kleidicv_error_t gaussian_blur_checks(const T *src, size_t src_stride, T *dst,
   return KLEIDICV_OK;
 }
 
-namespace neon {
+namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME {
 
 kleidicv_error_t gaussian_blur_fixed_stripe_u8(
     const uint8_t *src, size_t src_stride, uint8_t *dst, size_t dst_stride,
@@ -108,7 +108,7 @@ kleidicv_error_t gaussian_blur_arbitrary_stripe_u8(
     size_t kernel_width, size_t kernel_height, float sigma_x, float sigma_y,
     FixedBorderType border_type);
 
-}  // namespace neon
+}  // namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME
 
 namespace sve2 {
 

@@ -12,11 +12,11 @@
 
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME {
 kleidicv_error_t transpose(const void *src, size_t src_stride, void *dst,
                            size_t dst_stride, size_t width, size_t height,
                            size_t pixel_size);
-}  // namespace neon
+}  // namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME
 
 }  // namespace kleidicv
 

@@ -41,7 +41,7 @@ set(OPENCV_PATCH_COMMAND)
 foreach(patch_file IN LISTS OPENCV_PATCH_FILES)
   patch_has_content("${patch_file}" has_content)
   if (has_content)
-    list(APPEND OPENCV_PATCH_COMMAND COMMAND patch -p1 -i "${patch_file}")
+    list(APPEND OPENCV_PATCH_COMMAND COMMAND patch --binary -p1 -i "${patch_file}")
     message(STATUS "Will apply OpenCV patch: ${patch_file}")
   else()
     message(STATUS "Skipping empty/missing patch: ${patch_file}")
@@ -61,6 +61,13 @@ FetchContent_Declare(
 )
 
 FetchContent_MakeAvailable(OpenCV)
+
+if (TARGET rvv_hal)
+  target_include_directories(rvv_hal PRIVATE
+    ${OpenCV_SOURCE_DIR}/modules/core/include
+    ${OpenCV_SOURCE_DIR}/modules/imgproc/include
+    ${OpenCV_SOURCE_DIR}/modules/features2d/include)
+endif()
 
 file(GLOB conformity_test_sources CONFIGURE_DEPENDS "test_*.cpp")
 

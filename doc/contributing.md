@@ -52,7 +52,7 @@ with Doxygen comments in Javadoc style.
 Each function with a prototype in `kleidicv.h` must be accompanied by a set of
 tests that run the function on a set of representative inputs and compare the
 result to known-good output. These tests are placed in the `test/api` folder
-(see [Testing](doc/test.md)) and must exercise every path in the function under
+(see [Testing](test.md)) and must exercise every path in the function under
 test.
 
 ## Benchmarks
@@ -61,7 +61,7 @@ Each function with a prototype in `kleidicv.h` must be accompanied by benchmarks
 implemented in `benchmark/benchmark.cpp` based on
 [Google Benchmark](https://github.com/google/benchmark). The image size to
 execute the given operaion on can be set via the benchmark executable command
-line (see [Benchmarking](doc/benchmark.md)). If there are other parameters of
+line (see [Benchmarking](benchmark.md)). If there are other parameters of
 the operation affecting performance then these parameters should be excercised
 as well with representative inputs.
 

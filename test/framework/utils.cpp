@@ -36,7 +36,8 @@ void dump(const TwoDimensional<ElementType> *elements) {
         std::cout << std::setw(2 * sizeof(ElementType)) << std::setfill('0')
                   << std::hex << +(value & mask) << " ";
       } else {
-        std::cout << elements->at(row, column)[0] << " ";
+        std::cout << static_cast<double>(elements->at(row, column)[0])
+                  << " ";
       }
     }
 

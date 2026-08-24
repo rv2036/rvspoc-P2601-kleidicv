@@ -1,0 +1,13 @@
+=== scalar round 1 ===
+scalar exit=0
+=== rvv round 1 ===
+rvv exit=0
+=== scalar round 2 ===
+scalar exit=0
+=== rvv round 2 ===
+rvv exit=0
+=== scalar round 3 ===
+scalar exit=0
+=== rvv round 3 ===
+rvv exit=0
+DONE: /var/tmp/kleidicv-a210-bench-final-lowres-results-20260820

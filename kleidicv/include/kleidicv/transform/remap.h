@@ -21,6 +21,7 @@ inline bool remap_s16_is_implemented(size_t src_stride, size_t src_width,
                 std::is_same<T, uint16_t>::value) {
     return (src_stride / sizeof(T) <= std::numeric_limits<uint16_t>::max() &&
             dst_width >= 8 &&
+            src_width > 0 && src_height > 0 &&
             src_width <= std::numeric_limits<int16_t>::max() + 1 &&
             src_height <= std::numeric_limits<int16_t>::max() + 1 &&
             (border_type == KLEIDICV_BORDER_TYPE_REPLICATE ||
@@ -41,6 +42,7 @@ inline bool remap_s16point5_is_implemented(size_t src_stride, size_t src_width,
     return (src_stride / sizeof(T) <=
                 (std::numeric_limits<uint16_t>::max() / channels) &&
             dst_width >= 8 &&
+            src_width > 0 && src_height > 0 &&
             src_width <= std::numeric_limits<int16_t>::max() + 1 &&
             src_height <= std::numeric_limits<int16_t>::max() + 1 &&
             (border_type == KLEIDICV_BORDER_TYPE_REPLICATE ||
@@ -78,7 +80,7 @@ static const uint16_t REMAP16POINT5_FRAC_MAX = 1 << REMAP16POINT5_FRAC_BITS;
 static const uint16_t REMAP16POINT5_FRAC_MAX_SQUARE =
     REMAP16POINT5_FRAC_MAX * REMAP16POINT5_FRAC_MAX;
 
-namespace neon {
+namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME {
 
 template <typename T>
 kleidicv_error_t remap_s16(const T *src, size_t src_stride, size_t src_width,
@@ -108,7 +110,7 @@ kleidicv_error_t remap_f32(const T *src, size_t src_stride, size_t src_width,
                            kleidicv_border_type_t border_type,
                            const T *border_value);
 
-}  // namespace neon
+}  // namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME
 
 namespace sve2 {
 

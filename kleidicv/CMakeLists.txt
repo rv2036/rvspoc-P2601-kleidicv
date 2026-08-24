@@ -20,6 +20,8 @@ if (((CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND
     AND
     (CMAKE_SYSTEM_NAME STREQUAL "Linux" OR
      CMAKE_SYSTEM_NAME STREQUAL "Android")
+    AND
+    CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$"
 )
   set(KLEIDICV_ENABLE_SVE2_DEFAULT ON)
 else()
@@ -27,6 +29,13 @@ else()
 endif()
 
 option(KLEIDICV_ENABLE_SVE2 "Enable SVE2 code paths" ${KLEIDICV_ENABLE_SVE2_DEFAULT})
+
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "riscv")
+  set(KLEIDICV_ENABLE_RVV_DEFAULT ON)
+else()
+  set(KLEIDICV_ENABLE_RVV_DEFAULT OFF)
+endif()
+option(KLEIDICV_ENABLE_RVV "Enable RVV code paths" ${KLEIDICV_ENABLE_RVV_DEFAULT})
 
 # KleidiCV's SME support is known to be compatible with Clang 19.1 but
 # it is disabled by default while the ACLE SME specification is in beta.
@@ -89,9 +98,16 @@ file(GLOB KLEIDICV_API_SOURCES
   "${CMAKE_CURRENT_LIST_DIR}/src/**/*_api.cpp"
 )
 
-file(GLOB KLEIDICV_NEON_SOURCES
-  "${CMAKE_CURRENT_LIST_DIR}/src/*_neon.cpp"
-  "${CMAKE_CURRENT_LIST_DIR}/src/**/*_neon.cpp"
+if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "riscv")
+  file(GLOB KLEIDICV_NEON_SOURCES
+    "${CMAKE_CURRENT_LIST_DIR}/src/*_neon.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/src/**/*_neon.cpp"
+  )
+endif()
+
+file(GLOB KLEIDICV_RVV_SOURCES
+  "${CMAKE_CURRENT_LIST_DIR}/src/*_rvv.cpp"
+  "${CMAKE_CURRENT_LIST_DIR}/src/**/*_rvv.cpp"
 )
 
 file(GLOB KLEIDICV_SVE2_SOURCES
@@ -163,14 +179,29 @@ else()
   list(APPEND KLEIDICV_CXX_FLAGS "-O2" "-g0" "-fomit-frame-pointer")
 endif()
 
-add_library(kleidicv_neon OBJECT ${KLEIDICV_NEON_SOURCES})
-target_include_directories(kleidicv_neon PRIVATE ${KLEIDICV_INCLUDE_DIRS})
-set_target_properties(kleidicv_neon PROPERTIES CXX_STANDARD 17)
-target_compile_options(kleidicv_neon PRIVATE
-  ${KLEIDICV_CXX_FLAGS}
-  "-march=armv8-a"
-  "-DKLEIDICV_TARGET_NEON=1"
-)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "riscv")
+  add_library(kleidicv_rvv OBJECT ${KLEIDICV_RVV_SOURCES})
+  target_include_directories(kleidicv_rvv PRIVATE ${KLEIDICV_INCLUDE_DIRS})
+  set_target_properties(kleidicv_rvv PROPERTIES CXX_STANDARD 17)
+  target_compile_options(kleidicv_rvv PRIVATE
+    ${KLEIDICV_CXX_FLAGS}
+    "-DKLEIDICV_TARGET_RVV=1"
+  )
+  if(KLEIDICV_ENABLE_RVV)
+    target_compile_options(kleidicv_rvv PRIVATE "-march=rv64gcv")
+  else()
+    target_compile_options(kleidicv_rvv PRIVATE "-march=rv64gc")
+  endif()
+else()
+  add_library(kleidicv_neon OBJECT ${KLEIDICV_NEON_SOURCES})
+  target_include_directories(kleidicv_neon PRIVATE ${KLEIDICV_INCLUDE_DIRS})
+  set_target_properties(kleidicv_neon PROPERTIES CXX_STANDARD 17)
+  target_compile_options(kleidicv_neon PRIVATE
+    ${KLEIDICV_CXX_FLAGS}
+    "-march=armv8-a"
+    "-DKLEIDICV_TARGET_NEON=1"
+  )
+endif()
 
 if(KLEIDICV_ENABLE_SVE2)
   add_library(kleidicv_sve2 OBJECT ${KLEIDICV_SVE2_SOURCES})
@@ -225,16 +256,23 @@ add_library(kleidicv STATIC ${KLEIDICV_API_SOURCES})
 target_include_directories(kleidicv PRIVATE ${KLEIDICV_INCLUDE_DIRS})
 set_target_properties(kleidicv PROPERTIES CXX_STANDARD 17)
 target_compile_options(kleidicv PRIVATE ${KLEIDICV_CXX_FLAGS})
-target_link_libraries(kleidicv PRIVATE kleidicv_neon)
-
-if(KLEIDICV_ENABLE_SVE2)
-  target_link_libraries(kleidicv PRIVATE kleidicv_sve2)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "riscv")
+  target_compile_definitions(kleidicv PRIVATE KLEIDICV_TARGET_RVV=1)
+  target_link_libraries(kleidicv PRIVATE kleidicv_rvv)
+else()
+  target_link_libraries(kleidicv PRIVATE kleidicv_neon)
 endif()
 
-if(KLEIDICV_ENABLE_SME)
-  target_link_libraries(kleidicv PRIVATE kleidicv_sme)
-endif()
+if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "riscv")
+  if(KLEIDICV_ENABLE_SVE2)
+    target_link_libraries(kleidicv PRIVATE kleidicv_sve2)
+  endif()
 
-if(KLEIDICV_ENABLE_SME2)
-  target_link_libraries(kleidicv PRIVATE kleidicv_sme2)
+  if(KLEIDICV_ENABLE_SME)
+    target_link_libraries(kleidicv PRIVATE kleidicv_sme)
+  endif()
+
+  if(KLEIDICV_ENABLE_SME2)
+    target_link_libraries(kleidicv PRIVATE kleidicv_sme2)
+  endif()
 endif()

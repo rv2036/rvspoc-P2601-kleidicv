@@ -36,7 +36,7 @@ KLEIDICV_API_DECLARATION(kleidicv_yuv422_to_rgb_u8, const uint8_t *src,
 }
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME {
 kleidicv_error_t yuv420sp_to_rgb_u8(const uint8_t *src_y, size_t src_y_stride,
                                     const uint8_t *src_uv, size_t src_uv_stride,
                                     uint8_t *dst, size_t dst_stride,
@@ -58,7 +58,7 @@ kleidicv_error_t yuv422_to_rgb_u8(const uint8_t *src, size_t src_stride,
                                   size_t height,
                                   kleidicv_color_conversion_t color_format);
 
-}  // namespace neon
+}  // namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME
 
 namespace sve2 {
 kleidicv_error_t yuv420sp_to_rgb_u8(const uint8_t *src_y, size_t src_y_stride,

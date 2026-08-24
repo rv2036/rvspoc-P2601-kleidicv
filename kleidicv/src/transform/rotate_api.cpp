@@ -7,4 +7,4 @@
 #include "kleidicv/transform/rotate.h"
 
 KLEIDICV_MULTIVERSION_C_API_WITHOUT_SME(kleidicv_rotate,
-                                        &kleidicv::neon::rotate, nullptr);
+                                        &KLEIDICV_PRIMARY_BACKEND_NAMESPACE::rotate, nullptr);

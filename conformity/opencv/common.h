@@ -254,7 +254,7 @@ class MessageQueue {
     timespec abs_timeout;
     clock_gettime(CLOCK_REALTIME, &abs_timeout);
     // Set the timeout in seconds
-    abs_timeout.tv_sec += 15;
+    abs_timeout.tv_sec += 120;
     ssize_t read_bytes =
         mq_timedreceive(queue_desc_, reinterpret_cast<char*>(&last_message_),
                         sizeof(last_message_), nullptr, &abs_timeout);

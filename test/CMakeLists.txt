@@ -44,6 +44,20 @@ endif()
 
 configure_file("${CMAKE_CURRENT_LIST_DIR}/test_config.h.in" "test_config.h")
 
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "riscv")
+  set(KLEIDICV_BUILD_NEON_UNIT_TESTS_DEFAULT OFF)
+else()
+  set(KLEIDICV_BUILD_NEON_UNIT_TESTS_DEFAULT ON)
+endif()
+option(
+  KLEIDICV_BUILD_NEON_UNIT_TESTS
+  "Build tests that directly exercise the ARM Neon backend"
+  ${KLEIDICV_BUILD_NEON_UNIT_TESTS_DEFAULT}
+)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "riscv" AND KLEIDICV_BUILD_NEON_UNIT_TESTS)
+  message(FATAL_ERROR "KLEIDICV_BUILD_NEON_UNIT_TESTS is not supported on RISC-V")
+endif()
+
 include(FetchContent)
 # Please update SECURITY.md if adding, removing or changing the version of third party content.
 FetchContent_Declare(
@@ -57,20 +71,43 @@ FetchContent_MakeAvailable(googletest)
 
 add_subdirectory(api)
 add_subdirectory(framework)
-add_subdirectory(unit_neon)
+if(KLEIDICV_BUILD_NEON_UNIT_TESTS)
+  add_subdirectory(unit_neon)
+endif()
+
+set(KLEIDICV_TEST_TARGETS
+  kleidicv-framework-test
+  kleidicv-api-test
+)
+if(KLEIDICV_BUILD_NEON_UNIT_TESTS)
+  list(APPEND KLEIDICV_TEST_TARGETS kleidicv-neon-unit-test)
+endif()
 
 # Target to build all tests.
 add_custom_target(
   kleidicv-test
-  DEPENDS kleidicv-framework-test kleidicv-api-test kleidicv-neon-unit-test
+  DEPENDS ${KLEIDICV_TEST_TARGETS}
 )
 
 # Target to build and run all tests.
-add_custom_target(
-  check-kleidicv
-  COMMAND kleidicv-framework-test
-  COMMAND kleidicv-api-test
-  COMMAND kleidicv-neon-unit-test
-  DEPENDS kleidicv-test
-  USES_TERMINAL
-)
+if(KLEIDICV_BUILD_NEON_UNIT_TESTS)
+  add_custom_target(
+    check-kleidicv
+    COMMAND kleidicv-framework-test
+    COMMAND kleidicv-api-test
+    COMMAND kleidicv-neon-unit-test
+    DEPENDS kleidicv-test
+    USES_TERMINAL
+  )
+else()
+  add_custom_target(
+    check-kleidicv
+    COMMAND kleidicv-framework-test
+    COMMAND kleidicv-api-test
+    DEPENDS kleidicv-test
+    USES_TERMINAL
+  )
+endif()
+
+add_test(NAME kleidicv-framework COMMAND kleidicv-framework-test)
+add_test(NAME kleidicv-api COMMAND kleidicv-api-test)

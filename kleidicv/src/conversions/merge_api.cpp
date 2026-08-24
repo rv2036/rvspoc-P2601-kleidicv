@@ -6,5 +6,5 @@
 #include "kleidicv/dispatch.h"
 #include "kleidicv/kleidicv.h"
 
-KLEIDICV_MULTIVERSION_C_API_WITHOUT_SME(kleidicv_merge, &kleidicv::neon::merge,
+KLEIDICV_MULTIVERSION_C_API_WITHOUT_SME(kleidicv_merge, &KLEIDICV_PRIMARY_BACKEND_NAMESPACE::merge,
                                         nullptr);

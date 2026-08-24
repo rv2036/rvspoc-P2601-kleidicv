@@ -9,7 +9,7 @@
 
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME {
 
 kleidicv_error_t standalone_lucas_kanade_alg_u8(
     const uint8_t *prev_data, size_t prev_data_stride,
@@ -20,7 +20,7 @@ kleidicv_error_t standalone_lucas_kanade_alg_u8(
     int window_height, int termination_count, double termination_epsilon,
     bool get_min_eigen_vals, float min_eigen_vals_threshold);
 
-}  // namespace neon
+}  // namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME
 
 namespace sve2 {
 

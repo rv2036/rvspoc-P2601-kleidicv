@@ -13,6 +13,8 @@
 
 #cmakedefine01 KLEIDICV_ENABLE_SVE2
 
+#cmakedefine01 KLEIDICV_ENABLE_RVV
+
 #cmakedefine01 KLEIDICV_ALWAYS_ENABLE_SME2
 
 #cmakedefine01 KLEIDICV_ALWAYS_ENABLE_SVE2
@@ -51,9 +53,20 @@
 #define KLEIDICV_TARGET_SME2 0
 #endif
 
+// Set to '1' if compiling RVV code paths, otherwise it is set to '0'.
+#ifndef KLEIDICV_TARGET_RVV
+#define KLEIDICV_TARGET_RVV 0
+#endif
+
 // Derived configuration switches and macros below.
 
 #define KLEIDICV_TARGET_NAMESPACE kleidicv
+
+#if KLEIDICV_TARGET_RVV
+#define KLEIDICV_TARGET_FN_ATTRS KLEIDICV_ATTR_SECTION(".text.rvv")
+#undef KLEIDICV_TARGET_NAMESPACE
+#define KLEIDICV_TARGET_NAMESPACE kleidicv::rvv
+#endif
 
 #if KLEIDICV_TARGET_NEON
 #define KLEIDICV_TARGET_FN_ATTRS KLEIDICV_ATTR_SECTION(".text.neon")
@@ -126,5 +139,13 @@
 #endif
 
 #define KLEIDICV_PREFETCH(address) __builtin_prefetch(address)
+
+#if KLEIDICV_TARGET_RVV
+#define KLEIDICV_PRIMARY_BACKEND_NAMESPACE kleidicv::rvv
+#define KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME rvv
+#else
+#define KLEIDICV_PRIMARY_BACKEND_NAMESPACE kleidicv::neon
+#define KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME neon
+#endif
 
 #endif  // KLEIDICV_CONFIG_H

@@ -11,6 +11,11 @@
 
 #include "common.h"
 
+#if defined(__riscv)
+// RISC-V uses the standard C half type instead of __fp16.
+typedef _Float16 float16_t;
+#endif
+
 template <typename T, size_t Channels>
 constexpr int get_opencv_matrix_type() {
   if constexpr (std::is_same_v<T, uint8_t>) {
@@ -80,10 +85,10 @@ inline bool are_float16_matrices_different(float16_t threshold_percent,
 
   for (int i = 0; i < exp.rows; ++i) {
     for (int j = 0; j < (exp.cols * CV_MAT_CN(exp.type())); ++j) {
-      float16_t exp_val = get_float16(exp, i, j);
-      float16_t act_val = get_float16(act, i, j);
-      float16_t diff = abs_diff<float16_t>(exp_val, act_val);
-      float16_t diff_percentage = (diff / std::abs(exp_val)) * 100;
+      const float exp_val = static_cast<float>(get_float16(exp, i, j));
+      const float act_val = static_cast<float>(get_float16(act, i, j));
+      const float diff = std::abs(exp_val - act_val);
+      const float diff_percentage = (diff / std::abs(exp_val)) * 100;
       if (diff_percentage > threshold_percent) {
         std::cout << "=== Mismatch at: " << i << " " << j << std::endl
                   << "Expected: " << exp_val << "   Actual: " << act_val

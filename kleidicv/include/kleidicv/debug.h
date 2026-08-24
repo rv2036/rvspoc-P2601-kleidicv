@@ -17,12 +17,12 @@ namespace kleidicv {
 
 #if KLEIDICV_TARGET_NEON
 
-namespace neon {
+namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME {
 
 template <typename ScalarType>
 [[maybe_unused]] static void debug_print(
-    const char *msg, typename neon::VecTraits<ScalarType>::VectorType vector) {
-  using VecTraits = neon::VecTraits<ScalarType>;
+    const char *msg, typename KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME::VecTraits<ScalarType>::VectorType vector) {
+  using VecTraits = KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME::VecTraits<ScalarType>;
 
   static ScalarType array[VecTraits::num_lanes()];
   vst1q(&array[0], vector);
@@ -37,7 +37,7 @@ template <typename ScalarType>
   printf("\n");
 }
 
-}  // namespace neon
+}  // namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME
 
 #endif  // KLEIDICV_TARGET_NEON
 

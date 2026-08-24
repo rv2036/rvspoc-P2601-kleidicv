@@ -7,14 +7,14 @@
 
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME {
 
 template <typename T>
 kleidicv_error_t saturating_sub(const T *src_a, size_t src_a_stride,
                                 const T *src_b, size_t src_b_stride, T *dst,
                                 size_t dst_stride, size_t width, size_t height);
 
-}  // namespace neon
+}  // namespace KLEIDICV_PRIMARY_BACKEND_NAMESPACE_NAME
 
 namespace sve2 {
 
@@ -45,7 +45,7 @@ kleidicv_error_t saturating_sub(const T *src_a, size_t src_a_stride,
 
 #define KLEIDICV_DEFINE_C_API(name, type)                           \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                             \
-      name, &kleidicv::neon::saturating_sub<type>,                  \
+      name, &KLEIDICV_PRIMARY_BACKEND_NAMESPACE::saturating_sub<type>,                  \
       KLEIDICV_SVE2_IMPL_IF(&kleidicv::sve2::saturating_sub<type>), \
       &kleidicv::sme::saturating_sub<type>,                         \
       KLEIDICV_SME2_IMPL_IF(&kleidicv::sme2::saturating_sub<type>))

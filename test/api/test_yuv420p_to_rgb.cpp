@@ -165,22 +165,22 @@ class YUV420p2RGBTest : public testing::Test {
   void calculate_referenc(const uint8_t* src, size_t src_stride, uint8_t* dst,
                           size_t dst_stride, size_t width, size_t height,
                           bool is_yv12, bool BGR, size_t channels) {
-    // this will the pointer to u plane
+    const size_t chroma_width = (width + 1) / 2;
+    const size_t chroma_height = (height + 1) / 2;
+    // This is the packed I420 layout used by the implementation: two chroma
+    // rows share one luma stride, with the final odd row packed immediately.
     const uint8_t* u = src + src_stride * height;
-    // this will the pointer to v plane
-    const uint8_t* v = src + src_stride * (height + height / 4) +
-                       (width / 2) * ((height % 4) / 2);
-    size_t ustepIdx = 0;
-    size_t vstepIdx = height % 4 == 2 ? 1 : 0;
-    size_t uvsteps[2] = {width / 2, static_cast<int>(src_stride) - width / 2};
-    size_t usIdx = ustepIdx, vsIdx = vstepIdx;
-    const uint8_t* y1 = src;
-    const uint8_t* u1 = u;
-    const uint8_t* v1 = v;
+    const uint8_t* v = u + src_stride * (chroma_height / 2) +
+                       chroma_width * (chroma_height & 1U);
     for (size_t h = 0; h < height; h++) {
+      const size_t chroma_row = h / 2;
+      const uint8_t* u1 = u + (chroma_row / 2) * src_stride +
+                          (chroma_row & 1U) * chroma_width;
+      const uint8_t* v1 = v + (chroma_row / 2) * src_stride +
+                          (chroma_row & 1U) * chroma_width;
       for (size_t w = 0; w < width; w++) {
         // NOLINTBEGIN(clang-analyzer-core.uninitialized.Assign)
-        int32_t y = y1[h * src_stride + w];
+        int32_t y = src[h * src_stride + w];
         // NOLINTEND(clang-analyzer-core.uninitialized.Assign)
         y = std::max(0, y - 16);
         int32_t u = u1[w >> 1];
@@ -208,10 +208,6 @@ class YUV420p2RGBTest : public testing::Test {
         if (channels == 4) {
           dst[h * dst_stride + w * channels + 3] = 0xff;
         }
-      }
-      if ((h % 2) == 1) {
-        u1 += uvsteps[(usIdx++) & 1];
-        v1 += uvsteps[(vsIdx++) & 1];
       }
     }
   }
