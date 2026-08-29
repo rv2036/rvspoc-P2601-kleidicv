@@ -174,7 +174,123 @@ kleidicv_error_t remap_s16point5(const T *src, size_t src_stride,
     const int16_t *xy = row_at(mapxy, mapxy_stride, y);
     const uint16_t *frac = row_at(mapfrac, mapfrac_stride, y);
     T *out = row_at(dst, dst_stride, y);
-    for (size_t x = 0; x < dst_width; ++x) {
+    size_t x = 0;
+#if KLEIDICV_ENABLE_RVV
+    if (channels == 1 && border_type == KLEIDICV_BORDER_TYPE_REPLICATE) {
+      while (x < dst_width) {
+        const size_t vl = __riscv_vsetvl_e16m2(dst_width - x);
+        const vint16m2x2_t coordinates =
+            __riscv_vlseg2e16_v_i16m2x2(xy + x * 2, vl);
+        vint32m4_t sx0 = __riscv_vwcvt_x_x_v_i32m4(
+            __riscv_vget_v_i16m2x2_i16m2(coordinates, 0), vl);
+        vint32m4_t sy0 = __riscv_vwcvt_x_x_v_i32m4(
+            __riscv_vget_v_i16m2x2_i16m2(coordinates, 1), vl);
+        vint32m4_t sx1 = __riscv_vadd_vx_i32m4(sx0, 1, vl);
+        vint32m4_t sy1 = __riscv_vadd_vx_i32m4(sy0, 1, vl);
+        sx0 = __riscv_vmax_vx_i32m4(sx0, 0, vl);
+        sy0 = __riscv_vmax_vx_i32m4(sy0, 0, vl);
+        sx1 = __riscv_vmax_vx_i32m4(sx1, 0, vl);
+        sy1 = __riscv_vmax_vx_i32m4(sy1, 0, vl);
+        sx0 =
+            __riscv_vmin_vx_i32m4(sx0, static_cast<int32_t>(src_width - 1), vl);
+        sy0 = __riscv_vmin_vx_i32m4(sy0, static_cast<int32_t>(src_height - 1),
+                                    vl);
+        sx1 =
+            __riscv_vmin_vx_i32m4(sx1, static_cast<int32_t>(src_width - 1), vl);
+        sy1 = __riscv_vmin_vx_i32m4(sy1, static_cast<int32_t>(src_height - 1),
+                                    vl);
+        const vuint32m4_t row0_offsets =
+            __riscv_vmul_vx_u32m4(__riscv_vreinterpret_v_i32m4_u32m4(sy0),
+                                  static_cast<uint32_t>(src_stride), vl);
+        const vuint32m4_t row1_offsets =
+            __riscv_vmul_vx_u32m4(__riscv_vreinterpret_v_i32m4_u32m4(sy1),
+                                  static_cast<uint32_t>(src_stride), vl);
+        const vuint32m4_t a_offsets =
+            __riscv_vmacc_vx_u32m4(row0_offsets, sizeof(T),
+                                   __riscv_vreinterpret_v_i32m4_u32m4(sx0), vl);
+        const vuint32m4_t b_offsets =
+            __riscv_vmacc_vx_u32m4(row0_offsets, sizeof(T),
+                                   __riscv_vreinterpret_v_i32m4_u32m4(sx1), vl);
+        const vuint32m4_t c_offsets =
+            __riscv_vmacc_vx_u32m4(row1_offsets, sizeof(T),
+                                   __riscv_vreinterpret_v_i32m4_u32m4(sx0), vl);
+        const vuint32m4_t d_offsets =
+            __riscv_vmacc_vx_u32m4(row1_offsets, sizeof(T),
+                                   __riscv_vreinterpret_v_i32m4_u32m4(sx1), vl);
+        vuint32m4_t a;
+        vuint32m4_t b;
+        vuint32m4_t c;
+        vuint32m4_t d;
+        if constexpr (sizeof(T) == 1) {
+          a = __riscv_vzext_vf4_u32m4(
+              __riscv_vluxei32_v_u8m1(reinterpret_cast<const uint8_t *>(src),
+                                      a_offsets, vl),
+              vl);
+          b = __riscv_vzext_vf4_u32m4(
+              __riscv_vluxei32_v_u8m1(reinterpret_cast<const uint8_t *>(src),
+                                      b_offsets, vl),
+              vl);
+          c = __riscv_vzext_vf4_u32m4(
+              __riscv_vluxei32_v_u8m1(reinterpret_cast<const uint8_t *>(src),
+                                      c_offsets, vl),
+              vl);
+          d = __riscv_vzext_vf4_u32m4(
+              __riscv_vluxei32_v_u8m1(reinterpret_cast<const uint8_t *>(src),
+                                      d_offsets, vl),
+              vl);
+        } else {
+          a = __riscv_vzext_vf2_u32m4(
+              __riscv_vluxei32_v_u16m2(reinterpret_cast<const uint16_t *>(src),
+                                       a_offsets, vl),
+              vl);
+          b = __riscv_vzext_vf2_u32m4(
+              __riscv_vluxei32_v_u16m2(reinterpret_cast<const uint16_t *>(src),
+                                       b_offsets, vl),
+              vl);
+          c = __riscv_vzext_vf2_u32m4(
+              __riscv_vluxei32_v_u16m2(reinterpret_cast<const uint16_t *>(src),
+                                       c_offsets, vl),
+              vl);
+          d = __riscv_vzext_vf2_u32m4(
+              __riscv_vluxei32_v_u16m2(reinterpret_cast<const uint16_t *>(src),
+                                       d_offsets, vl),
+              vl);
+        }
+        const vuint16m2_t packed_fraction = __riscv_vle16_v_u16m2(frac + x, vl);
+        const vuint32m4_t fx = __riscv_vzext_vf2_u32m4(
+            __riscv_vand_vx_u16m2(packed_fraction, kFracMax - 1, vl), vl);
+        const vuint32m4_t fy = __riscv_vzext_vf2_u32m4(
+            __riscv_vand_vx_u16m2(
+                __riscv_vsrl_vx_u16m2(packed_fraction, REMAP16POINT5_FRAC_BITS,
+                                      vl),
+                kFracMax - 1, vl),
+            vl);
+        const vuint32m4_t inverse_fx = __riscv_vrsub_vx_u32m4(fx, kFracMax, vl);
+        const vuint32m4_t inverse_fy = __riscv_vrsub_vx_u32m4(fy, kFracMax, vl);
+        const vuint32m4_t weight_a =
+            __riscv_vmul_vv_u32m4(inverse_fx, inverse_fy, vl);
+        const vuint32m4_t weight_b = __riscv_vmul_vv_u32m4(fx, inverse_fy, vl);
+        const vuint32m4_t weight_c = __riscv_vmul_vv_u32m4(inverse_fx, fy, vl);
+        const vuint32m4_t weight_d = __riscv_vmul_vv_u32m4(fx, fy, vl);
+        vuint32m4_t result = __riscv_vmul_vv_u32m4(a, weight_a, vl);
+        result = __riscv_vmacc_vv_u32m4(result, b, weight_b, vl);
+        result = __riscv_vmacc_vv_u32m4(result, c, weight_c, vl);
+        result = __riscv_vmacc_vv_u32m4(result, d, weight_d, vl);
+        result = __riscv_vadd_vx_u32m4(result, kBias, vl);
+        const vuint16m2_t narrowed =
+            __riscv_vnsrl_wx_u16m2(result, 2 * REMAP16POINT5_FRAC_BITS, vl);
+        if constexpr (sizeof(T) == 1) {
+          __riscv_vse8_v_u8m1(reinterpret_cast<uint8_t *>(out + x),
+                              __riscv_vnsrl_wx_u8m1(narrowed, 0, vl), vl);
+        } else {
+          __riscv_vse16_v_u16m2(reinterpret_cast<uint16_t *>(out + x), narrowed,
+                                vl);
+        }
+        x += vl;
+      }
+    }
+#endif
+    for (; x < dst_width; ++x) {
       const ptrdiff_t sx = xy[x * 2];
       const ptrdiff_t sy = xy[x * 2 + 1];
       const uint32_t fx = frac[x] & (kFracMax - 1);
