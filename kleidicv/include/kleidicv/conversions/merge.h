@@ -9,13 +9,13 @@
 
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_BASELINE_NAMESPACE {
 
 kleidicv_error_t merge(const void **srcs, const size_t *src_strides, void *dst,
                        size_t dst_stride, size_t width, size_t height,
                        size_t channels, size_t element_size);
 
-}  // namespace neon
+}  // namespace KLEIDICV_BASELINE_NAMESPACE
 
 }  // namespace kleidicv
 

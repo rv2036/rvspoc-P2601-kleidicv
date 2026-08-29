@@ -8,7 +8,7 @@
 
 #define KLEIDICV_DEFINE_C_API(name, partialname)           \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                    \
-      name, &kleidicv::neon::partialname,                  \
+      name, &kleidicv::KLEIDICV_BASELINE_NAMESPACE::partialname, \
       KLEIDICV_SVE2_IMPL_IF(&kleidicv::sve2::partialname), \
       &kleidicv::sme::partialname, &kleidicv::sme2::partialname)
 

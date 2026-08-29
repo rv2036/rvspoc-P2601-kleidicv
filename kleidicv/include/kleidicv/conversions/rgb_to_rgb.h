@@ -9,7 +9,7 @@
 
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_BASELINE_NAMESPACE {
 
 kleidicv_error_t rgb_to_bgr_u8(const uint8_t *src, size_t src_stride,
                                uint8_t *dst, size_t dst_stride, size_t width,
@@ -30,7 +30,7 @@ kleidicv_error_t rgba_to_rgb_u8(const uint8_t *src, size_t src_stride,
                                 uint8_t *dst, size_t dst_stride, size_t width,
                                 size_t height);
 
-}  // namespace neon
+}  // namespace KLEIDICV_BASELINE_NAMESPACE
 
 namespace sve2 {
 

@@ -205,12 +205,85 @@ bool test_statistics() {
          sum == 5.0F;
 }
 
+bool test_channel_conversions() {
+  constexpr size_t kWidth = 19;
+  std::array<uint8_t, kWidth> gray{};
+  std::array<uint8_t, kWidth * 4> rgba{};
+  std::array<uint8_t, kWidth * 4> rgba_expected{};
+  for (size_t i = 0; i < kWidth; ++i) {
+    gray[i] = static_cast<uint8_t>(i * 9);
+    rgba_expected[4 * i] = gray[i];
+    rgba_expected[4 * i + 1] = gray[i];
+    rgba_expected[4 * i + 2] = gray[i];
+    rgba_expected[4 * i + 3] = 0xFF;
+  }
+  if (kleidicv_gray_to_rgba_u8(gray.data(), kWidth, rgba.data(),
+                                kWidth * 4, kWidth, 1) != KLEIDICV_OK ||
+      !equal(rgba, rgba_expected, "gray_to_rgba_u8")) {
+    return false;
+  }
+
+  std::array<uint8_t, kWidth * 4> inplace{};
+  for (size_t i = 0; i < kWidth; ++i) {
+    inplace[i] = gray[i];
+  }
+  if (kleidicv_gray_to_rgba_u8(inplace.data(), kWidth, inplace.data(),
+                                kWidth * 4, kWidth, 1) != KLEIDICV_OK ||
+      !equal(inplace, rgba_expected, "gray_to_rgba_u8_inplace")) {
+    return false;
+  }
+
+  const std::array<uint8_t, 12> rgba_src = {
+      10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120};
+  std::array<uint8_t, 9> bgr{};
+  const std::array<uint8_t, 9> bgr_expected = {30, 20, 10, 70, 60,
+                                                50, 110, 100, 90};
+  return kleidicv_rgba_to_bgr_u8(rgba_src.data(), rgba_src.size(), bgr.data(),
+                                 bgr.size(), 3, 1) == KLEIDICV_OK &&
+         equal(bgr, bgr_expected, "rgba_to_bgr_u8");
+}
+
+bool test_split_merge() {
+  constexpr size_t kWidth = 7;
+  constexpr size_t kChannels = 3;
+  std::array<uint8_t, kWidth * kChannels> interleaved{};
+  for (size_t i = 0; i < interleaved.size(); ++i) {
+    interleaved[i] = static_cast<uint8_t>(i * 5 + 1);
+  }
+  std::array<uint8_t, kWidth> channel0{};
+  std::array<uint8_t, kWidth> channel1{};
+  std::array<uint8_t, kWidth> channel2{};
+  void *outputs[kChannels] = {channel0.data(), channel1.data(),
+                              channel2.data()};
+  const size_t strides[kChannels] = {kWidth, kWidth, kWidth};
+  if (kleidicv_split(interleaved.data(), interleaved.size(), outputs, strides,
+                     kWidth, 1, kChannels, 1) != KLEIDICV_OK) {
+    return false;
+  }
+  for (size_t i = 0; i < kWidth; ++i) {
+    if (channel0[i] != interleaved[3 * i] ||
+        channel1[i] != interleaved[3 * i + 1] ||
+        channel2[i] != interleaved[3 * i + 2]) {
+      std::fprintf(stderr, "split_u8 failed at %zu\n", i);
+      return false;
+    }
+  }
+
+  std::array<uint8_t, kWidth * kChannels> merged{};
+  const void *inputs[kChannels] = {channel0.data(), channel1.data(),
+                                   channel2.data()};
+  return kleidicv_merge(inputs, strides, merged.data(), merged.size(), kWidth,
+                         1, kChannels, 1) == KLEIDICV_OK &&
+         equal(merged, interleaved, "merge_u8");
+}
+
 }  // namespace
 
 int main() {
   if (!test_saturating_arithmetic() || !test_u8_operations() ||
       !test_float_range_and_stride() || !test_add_abs_threshold() ||
-      !test_statistics()) {
+      !test_statistics() || !test_channel_conversions() ||
+      !test_split_merge()) {
     return 1;
   }
   std::puts("KleidiCV RVV smoke tests passed");

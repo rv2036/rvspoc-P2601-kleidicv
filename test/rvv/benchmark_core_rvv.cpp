@@ -58,7 +58,34 @@ int main() {
                                       &nonzero_count);
   });
 
-  if (add_ns < 0.0 || threshold_ns < 0.0 || count_ns < 0.0) {
+  std::vector<uint8_t> rgba(kElements * 4);
+  const double gray_to_rgba_ns = measure_ns_per_element([&] {
+    return kleidicv_gray_to_rgba_u8(src_a.data(), kElements, rgba.data(),
+                                     kElements * 4, kElements, 1);
+  });
+  const uint8_t rgba_checksum = rgba[kElements + 3];
+
+  std::vector<uint8_t> interleaved(kElements * 3);
+  std::vector<uint8_t> channel0(kElements);
+  std::vector<uint8_t> channel1(kElements);
+  std::vector<uint8_t> channel2(kElements);
+  void *channels[3] = {channel0.data(), channel1.data(), channel2.data()};
+  const size_t channel_strides[3] = {kElements, kElements, kElements};
+  const double split_ns = measure_ns_per_element([&] {
+    return kleidicv_split(interleaved.data(), kElements * 3, channels,
+                           channel_strides, kElements, 1, 3, 1);
+  });
+  const uint8_t split_checksum = channel2[kElements / 7];
+
+  std::vector<uint8_t> bgr(kElements * 3);
+  const double rgba_to_bgr_ns = measure_ns_per_element([&] {
+    return kleidicv_rgba_to_bgr_u8(rgba.data(), kElements * 4, bgr.data(),
+                                    kElements * 3, kElements, 1);
+  });
+  const uint8_t bgr_checksum = bgr[kElements / 11];
+
+  if (add_ns < 0.0 || threshold_ns < 0.0 || count_ns < 0.0 ||
+      gray_to_rgba_ns < 0.0 || split_ns < 0.0 || rgba_to_bgr_ns < 0.0) {
     std::fputs("benchmark operation failed\n", stderr);
     return 1;
   }
@@ -68,5 +95,11 @@ int main() {
               threshold_ns, static_cast<unsigned>(threshold_checksum));
   std::printf("count_nonzeros_u8 %.4f ns/element count=%zu\n", count_ns,
               nonzero_count);
+  std::printf("gray_to_rgba_u8 %.4f ns/pixel checksum=%u\n", gray_to_rgba_ns,
+              static_cast<unsigned>(rgba_checksum));
+  std::printf("split_u8_c3 %.4f ns/pixel checksum=%u\n", split_ns,
+              static_cast<unsigned>(split_checksum));
+  std::printf("rgba_to_bgr_u8 %.4f ns/pixel checksum=%u\n", rgba_to_bgr_ns,
+              static_cast<unsigned>(bgr_checksum));
   return 0;
 }
