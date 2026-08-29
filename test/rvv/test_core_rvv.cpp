@@ -350,6 +350,20 @@ bool test_rotate_transpose() {
          equal(inplace, inplace_expected, "transpose_u8_inplace");
 }
 
+bool test_saturating_multiply() {
+  const std::array<int16_t, 9> a = {-32768, -300, -20, -3, 0,
+                                     3,      20,   300, 32767};
+  const std::array<int16_t, 9> b = {2, 200, -2000, -4, 100,
+                                     4, 2000, 200, 2};
+  std::array<int16_t, 9> actual{};
+  const std::array<int16_t, 9> expected = {-32768, -32768, 32767, 12, 0,
+                                            12, 32767, 32767, 32767};
+  return kleidicv_saturating_multiply_s16(
+             a.data(), sizeof(a), b.data(), sizeof(b), actual.data(),
+             sizeof(actual), a.size(), 1, 1.0) == KLEIDICV_OK &&
+         equal(actual, expected, "saturating_multiply_s16");
+}
+
 }  // namespace
 
 int main() {
@@ -357,7 +371,7 @@ int main() {
       !test_float_range_and_stride() || !test_add_abs_threshold() ||
       !test_statistics() || !test_channel_conversions() ||
       !test_split_merge() || !test_float_conversions() ||
-      !test_rotate_transpose()) {
+      !test_rotate_transpose() || !test_saturating_multiply()) {
     return 1;
   }
   std::puts("KleidiCV RVV smoke tests passed");

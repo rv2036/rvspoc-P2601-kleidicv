@@ -104,9 +104,17 @@ int main() {
   });
   const uint8_t transpose_checksum = dst[kElements / 17];
 
+  const double multiply_ns = measure_ns_per_element([&] {
+    return kleidicv_saturating_multiply_u8(
+        src_a.data(), kElements, src_b.data(), kElements, dst.data(),
+        kElements, kElements, 1, 1.0);
+  });
+  const uint8_t multiply_checksum = dst[kElements / 19];
+
   if (add_ns < 0.0 || threshold_ns < 0.0 || count_ns < 0.0 ||
       gray_to_rgba_ns < 0.0 || split_ns < 0.0 || rgba_to_bgr_ns < 0.0 ||
-      u8_to_f32_ns < 0.0 || f32_to_u8_ns < 0.0 || transpose_ns < 0.0) {
+      u8_to_f32_ns < 0.0 || f32_to_u8_ns < 0.0 || transpose_ns < 0.0 ||
+      multiply_ns < 0.0) {
     std::fputs("benchmark operation failed\n", stderr);
     return 1;
   }
@@ -128,5 +136,7 @@ int main() {
               static_cast<unsigned>(converted_checksum));
   std::printf("transpose_u8 %.4f ns/pixel checksum=%u\n", transpose_ns,
               static_cast<unsigned>(transpose_checksum));
+  std::printf("saturating_multiply_u8 %.4f ns/element checksum=%u\n",
+              multiply_ns, static_cast<unsigned>(multiply_checksum));
   return 0;
 }
