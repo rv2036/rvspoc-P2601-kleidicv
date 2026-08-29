@@ -9,6 +9,12 @@
 #include <cstdlib>
 #include <limits>
 
+#include "kleidicv/config.h"
+
+#if KLEIDICV_ENABLE_RVV
+#include <riscv_vector.h>
+#endif
+
 #include "kleidicv/filters/blur_and_downsample.h"
 #include "kleidicv/filters/gaussian_blur.h"
 #include "kleidicv/filters/median_blur.h"
@@ -126,6 +132,10 @@ kleidicv_error_t gaussian_blur_stripe_u8(
   for (size_t y = y_begin; y < y_end; ++y) {
     uint8_t *dst_row = row_at(dst, dst_stride, y);
     for (size_t x = 0; x < width; ++x) {
+      if (x >= static_cast<size_t>(radius) &&
+          x + static_cast<size_t>(radius) < width) {
+        continue;
+      }
       for (size_t c = 0; c < channels; ++c) {
         uint32_t horizontal = 0;
         for (size_t kx = 0; kx < kernel_width; ++kx) {
@@ -148,6 +158,65 @@ kleidicv_error_t gaussian_blur_stripe_u8(
                                           : (horizontal + 128U) >> 8U);
       }
     }
+#if KLEIDICV_ENABLE_RVV
+    size_t element = static_cast<size_t>(radius) * channels;
+    const size_t element_end = (width - static_cast<size_t>(radius)) * channels;
+    while (element < element_end) {
+      const size_t vl = __riscv_vsetvl_e8m1(element_end - element);
+      vuint32m4_t horizontal = __riscv_vmv_v_x_u32m4(0, vl);
+      for (size_t kx = 0; kx < kernel_width; ++kx) {
+        vuint32m4_t vertical = __riscv_vmv_v_x_u32m4(0, vl);
+        for (size_t ky = 0; ky < kernel_width; ++ky) {
+          const ptrdiff_t sy = border_index(
+              static_cast<ptrdiff_t>(y) + static_cast<ptrdiff_t>(ky) - radius,
+              height, border_type);
+          const uint8_t *src_row = row_at(src, src_stride, sy);
+          const ptrdiff_t tap_offset = (static_cast<ptrdiff_t>(kx) - radius) *
+                                       static_cast<ptrdiff_t>(channels);
+          const vuint8m1_t pixels =
+              __riscv_vle8_v_u8m1(src_row + element + tap_offset, vl);
+          vertical = __riscv_vwmaccu_vx_u32m4(
+              vertical, kernel[ky], __riscv_vzext_vf2_u16m2(pixels, vl), vl);
+        }
+        if (binomial) {
+          horizontal =
+              __riscv_vmacc_vx_u32m4(horizontal, kernel[kx], vertical, vl);
+        } else {
+          horizontal = __riscv_vwmaccu_vx_u32m4(
+              horizontal, kernel[kx],
+              __riscv_vnclipu_wx_u16m2(vertical, 8, 0, vl), vl);
+        }
+      }
+      const vuint16m2_t scaled =
+          __riscv_vnclipu_wx_u16m2(horizontal, binomial ? 16 : 8, 0, vl);
+      __riscv_vse8_v_u8m1(dst_row + element,
+                          __riscv_vnclipu_wx_u8m1(scaled, 0, 0, vl), vl);
+      element += vl;
+    }
+#else
+    for (size_t x = static_cast<size_t>(radius);
+         x + static_cast<size_t>(radius) < width; ++x) {
+      for (size_t c = 0; c < channels; ++c) {
+        uint32_t horizontal = 0;
+        for (size_t kx = 0; kx < kernel_width; ++kx) {
+          uint32_t vertical = 0;
+          for (size_t ky = 0; ky < kernel_width; ++ky) {
+            const ptrdiff_t sy = border_index(
+                static_cast<ptrdiff_t>(y) + static_cast<ptrdiff_t>(ky) - radius,
+                height, border_type);
+            const uint8_t *src_row = row_at(src, src_stride, sy);
+            const size_t sx = x + kx - static_cast<size_t>(radius);
+            vertical += src_row[sx * channels + c] * kernel[ky];
+          }
+          horizontal +=
+              (binomial ? vertical : (vertical + 128U) >> 8U) * kernel[kx];
+        }
+        dst_row[x * channels + c] =
+            static_cast<uint8_t>(binomial ? (horizontal + 32768U) >> 16U
+                                          : (horizontal + 128U) >> 8U);
+      }
+    }
+#endif
   }
   std::free(workspace);
   return KLEIDICV_OK;
