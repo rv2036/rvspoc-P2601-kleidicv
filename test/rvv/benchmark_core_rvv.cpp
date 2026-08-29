@@ -97,9 +97,16 @@ int main() {
   });
   const uint8_t converted_checksum = dst[kElements / 13];
 
+  constexpr size_t kMatrixSide = 2048;
+  const double transpose_ns = measure_ns_per_element([&] {
+    return kleidicv_transpose(src_a.data(), kMatrixSide, dst.data(),
+                              kMatrixSide, kMatrixSide, kMatrixSide, 1);
+  });
+  const uint8_t transpose_checksum = dst[kElements / 17];
+
   if (add_ns < 0.0 || threshold_ns < 0.0 || count_ns < 0.0 ||
       gray_to_rgba_ns < 0.0 || split_ns < 0.0 || rgba_to_bgr_ns < 0.0 ||
-      u8_to_f32_ns < 0.0 || f32_to_u8_ns < 0.0) {
+      u8_to_f32_ns < 0.0 || f32_to_u8_ns < 0.0 || transpose_ns < 0.0) {
     std::fputs("benchmark operation failed\n", stderr);
     return 1;
   }
@@ -119,5 +126,7 @@ int main() {
               static_cast<double>(float_checksum));
   std::printf("f32_to_u8 %.4f ns/element checksum=%u\n", f32_to_u8_ns,
               static_cast<unsigned>(converted_checksum));
+  std::printf("transpose_u8 %.4f ns/pixel checksum=%u\n", transpose_ns,
+              static_cast<unsigned>(transpose_checksum));
   return 0;
 }

@@ -315,13 +315,49 @@ bool test_float_conversions() {
          equal(float_actual, float_expected, "s8_to_f32");
 }
 
+bool test_rotate_transpose() {
+  const std::array<uint16_t, 6> src = {0, 1, 2, 3, 4, 5};
+  std::array<uint16_t, 6> actual{};
+  const std::array<uint16_t, 6> transpose_expected = {0, 3, 1, 4, 2, 5};
+  if (kleidicv_transpose(src.data(), 3 * sizeof(uint16_t), actual.data(),
+                         2 * sizeof(uint16_t), 3, 2, sizeof(uint16_t)) !=
+          KLEIDICV_OK ||
+      !equal(actual, transpose_expected, "transpose_u16")) {
+    return false;
+  }
+
+  const std::array<uint16_t, 6> clockwise_expected = {3, 0, 4, 1, 5, 2};
+  if (kleidicv_rotate(src.data(), 3 * sizeof(uint16_t), 3, 2, actual.data(),
+                      2 * sizeof(uint16_t), 90, sizeof(uint16_t)) !=
+          KLEIDICV_OK ||
+      !equal(actual, clockwise_expected, "rotate_cw_u16")) {
+    return false;
+  }
+
+  const std::array<uint16_t, 6> counterclockwise_expected = {2, 5, 1,
+                                                              4, 0, 3};
+  if (kleidicv_rotate(src.data(), 3 * sizeof(uint16_t), 3, 2, actual.data(),
+                      2 * sizeof(uint16_t), -90, sizeof(uint16_t)) !=
+          KLEIDICV_OK ||
+      !equal(actual, counterclockwise_expected, "rotate_ccw_u16")) {
+    return false;
+  }
+
+  std::array<uint8_t, 9> inplace = {0, 1, 2, 3, 4, 5, 6, 7, 8};
+  const std::array<uint8_t, 9> inplace_expected = {0, 3, 6, 1, 4, 7, 2, 5, 8};
+  return kleidicv_transpose(inplace.data(), 3, inplace.data(), 3, 3, 3, 1) ==
+             KLEIDICV_OK &&
+         equal(inplace, inplace_expected, "transpose_u8_inplace");
+}
+
 }  // namespace
 
 int main() {
   if (!test_saturating_arithmetic() || !test_u8_operations() ||
       !test_float_range_and_stride() || !test_add_abs_threshold() ||
       !test_statistics() || !test_channel_conversions() ||
-      !test_split_merge() || !test_float_conversions()) {
+      !test_split_merge() || !test_float_conversions() ||
+      !test_rotate_transpose()) {
     return 1;
   }
   std::puts("KleidiCV RVV smoke tests passed");
