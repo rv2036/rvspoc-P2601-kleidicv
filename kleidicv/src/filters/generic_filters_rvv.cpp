@@ -239,9 +239,6 @@ kleidicv_error_t median_naive(const T *src, size_t src_stride, T *dst,
     auto *dst_row = reinterpret_cast<T *>(reinterpret_cast<uint8_t *>(dst) +
                                           y * dst_stride);
     for (size_t x = 0; x < width; ++x) {
-      if (x >= 2 && x + 2 < width) {
-        continue;
-      }
       for (size_t c = 0; c < channels; ++c) {
         size_t count = 0;
         for (size_t ky = 0; ky < kernel_width; ++ky) {
@@ -484,6 +481,9 @@ kleidicv_error_t separable_filter_2d_stripe(const T *src, size_t src_stride,
     auto *dst_row = reinterpret_cast<T *>(reinterpret_cast<uint8_t *>(dst) +
                                           y * dst_stride);
     for (size_t x = 0; x < width; ++x) {
+      if (x >= 2 && x + 2 < width) {
+        continue;
+      }
       for (size_t c = 0; c < channels; ++c) {
         uint64_t horizontal = 0;
         for (size_t kx = 0; kx < 5; ++kx) {
