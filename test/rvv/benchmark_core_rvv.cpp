@@ -84,8 +84,22 @@ int main() {
   });
   const uint8_t bgr_checksum = bgr[kElements / 11];
 
+  std::vector<float> floats(kElements);
+  const double u8_to_f32_ns = measure_ns_per_element([&] {
+    return kleidicv_u8_to_f32(src_a.data(), kElements, floats.data(),
+                               kElements * sizeof(float), kElements, 1);
+  });
+  const float float_checksum = floats[kElements / 13];
+
+  const double f32_to_u8_ns = measure_ns_per_element([&] {
+    return kleidicv_f32_to_u8(floats.data(), kElements * sizeof(float),
+                               dst.data(), kElements, kElements, 1);
+  });
+  const uint8_t converted_checksum = dst[kElements / 13];
+
   if (add_ns < 0.0 || threshold_ns < 0.0 || count_ns < 0.0 ||
-      gray_to_rgba_ns < 0.0 || split_ns < 0.0 || rgba_to_bgr_ns < 0.0) {
+      gray_to_rgba_ns < 0.0 || split_ns < 0.0 || rgba_to_bgr_ns < 0.0 ||
+      u8_to_f32_ns < 0.0 || f32_to_u8_ns < 0.0) {
     std::fputs("benchmark operation failed\n", stderr);
     return 1;
   }
@@ -101,5 +115,9 @@ int main() {
               static_cast<unsigned>(split_checksum));
   std::printf("rgba_to_bgr_u8 %.4f ns/pixel checksum=%u\n", rgba_to_bgr_ns,
               static_cast<unsigned>(bgr_checksum));
+  std::printf("u8_to_f32 %.4f ns/element checksum=%.1f\n", u8_to_f32_ns,
+              static_cast<double>(float_checksum));
+  std::printf("f32_to_u8 %.4f ns/element checksum=%u\n", f32_to_u8_ns,
+              static_cast<unsigned>(converted_checksum));
   return 0;
 }

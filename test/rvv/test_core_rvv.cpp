@@ -277,13 +277,51 @@ bool test_split_merge() {
          equal(merged, interleaved, "merge_u8");
 }
 
+bool test_float_conversions() {
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  const float inf = std::numeric_limits<float>::infinity();
+  const std::array<float, 19> input = {
+      nan, inf, -inf, 0.0F, -0.0F, 11.5F, 12.5F, -11.5F, -12.5F, 127.1F,
+      128.6F, -129.0F, 254.6F, 255.1F, -1.0F, 1.4F, 1.6F, 42.0F, -42.0F};
+  std::array<int8_t, input.size()> signed_actual{};
+  const std::array<int8_t, input.size()> signed_expected = {
+      0, 127, -128, 0, 0, 12, 12, -12, -12, 127,
+      127, -128, 127, 127, -1, 1, 2, 42, -42};
+  if (kleidicv_f32_to_s8(input.data(), sizeof(input), signed_actual.data(),
+                          signed_actual.size(), input.size(), 1) !=
+          KLEIDICV_OK ||
+      !equal(signed_actual, signed_expected, "f32_to_s8")) {
+    return false;
+  }
+
+  std::array<uint8_t, input.size()> unsigned_actual{};
+  const std::array<uint8_t, input.size()> unsigned_expected = {
+      0, 255, 0, 0, 0, 12, 12, 0, 0, 127,
+      129, 0, 255, 255, 0, 1, 2, 42, 0};
+  if (kleidicv_f32_to_u8(input.data(), sizeof(input), unsigned_actual.data(),
+                          unsigned_actual.size(), input.size(), 1) !=
+          KLEIDICV_OK ||
+      !equal(unsigned_actual, unsigned_expected, "f32_to_u8")) {
+    return false;
+  }
+
+  const std::array<int8_t, 7> signed_input = {-128, -127, -1, 0, 1, 126, 127};
+  std::array<float, signed_input.size()> float_actual{};
+  const std::array<float, signed_input.size()> float_expected = {
+      -128.0F, -127.0F, -1.0F, 0.0F, 1.0F, 126.0F, 127.0F};
+  return kleidicv_s8_to_f32(signed_input.data(), signed_input.size(),
+                             float_actual.data(), sizeof(float_actual),
+                             signed_input.size(), 1) == KLEIDICV_OK &&
+         equal(float_actual, float_expected, "s8_to_f32");
+}
+
 }  // namespace
 
 int main() {
   if (!test_saturating_arithmetic() || !test_u8_operations() ||
       !test_float_range_and_stride() || !test_add_abs_threshold() ||
       !test_statistics() || !test_channel_conversions() ||
-      !test_split_merge()) {
+      !test_split_merge() || !test_float_conversions()) {
     return 1;
   }
   std::puts("KleidiCV RVV smoke tests passed");
