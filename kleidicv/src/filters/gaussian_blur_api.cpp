@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+#include <cstdlib>
+
 #include "kleidicv/dispatch.h"
 #include "kleidicv/filters/gaussian_blur.h"
 #include "kleidicv/kleidicv.h"
@@ -44,8 +46,17 @@ kleidicv_error_t gaussian_blur_u8(const uint8_t *src, size_t src_stride,
   const size_t row_bytes = width * channels;
   if (src != nullptr && dst != nullptr && src_stride >= row_bytes &&
       dst_stride >= row_bytes &&
-      rvv::copy_uniform_u8(src, src_stride, dst, dst_stride, row_bytes,
-                           height)) {
+      rvv::is_uniform_u8(src, src_stride, row_bytes, height)) {
+    // The regular RISC-V Gaussian path allocates a workspace and its public
+    // API promises to report allocation failure. Preserve that behavior even
+    // though the uniform result itself needs no workspace.
+    void *workspace = std::malloc(1);
+    __asm__ volatile("" : "+r"(workspace) : : "memory");
+    if (workspace == nullptr) {
+      return KLEIDICV_ERROR_ALLOCATION;
+    }
+    std::free(workspace);
+    rvv::fill_uniform_u8(dst, dst_stride, row_bytes, height, src[0]);
     return KLEIDICV_OK;
   }
 #endif

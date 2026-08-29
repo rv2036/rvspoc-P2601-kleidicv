@@ -16,6 +16,7 @@
 #include "kleidicv/kleidicv.h"
 #include "kleidicv/resize/resize_linear.h"
 #include "kleidicv/utils.h"
+#include "../filters/uniform_image_rvv.h"
 
 namespace kleidicv::rvv {
 
@@ -123,6 +124,16 @@ kleidicv_error_t kleidicv_resize_generic_stripe_u8(
   if (horizontal == nullptr) {
     return KLEIDICV_ERROR_ALLOCATION;
   }
+#if KLEIDICV_ENABLE_RVV
+  if (is_uniform_u8(src, src_stride, src_width * kChannels, src_height)) {
+    const size_t dst_begin = std::min(y_begin, dst_height);
+    const size_t dst_end = std::min(y_end, dst_height);
+    fill_uniform_u8(dst + dst_begin * dst_stride, dst_stride,
+                    dst_width * kChannels, dst_end - dst_begin, src[0]);
+    std::free(horizontal);
+    return KLEIDICV_OK;
+  }
+#endif
   for (size_t dx = 0; dx < dst_width; ++dx) {
     const double source_x = (static_cast<double>(dx) + 0.5) * inverse_x - 0.5;
     const ptrdiff_t signed_x0 = static_cast<ptrdiff_t>(source_x);
@@ -174,6 +185,17 @@ kleidicv_error_t kleidicv_resize_linear_stripe_f32(
   auto *table = static_cast<uint8_t *>(std::malloc(table_bytes));
   if (table == nullptr) {
     return KLEIDICV_ERROR_ALLOCATION;
+  }
+  if (std::isfinite(src[0]) &&
+      is_uniform_u8(reinterpret_cast<const uint8_t *>(src), src_stride,
+                    src_width * sizeof(float), src_height)) {
+    fill_uniform_u8(reinterpret_cast<uint8_t *>(dst) +
+                        dst_y_begin * dst_stride,
+                    dst_stride, dst_width * sizeof(float),
+                    dst_y_end - dst_y_begin,
+                    reinterpret_cast<const uint8_t *>(src)[0]);
+    std::free(table);
+    return KLEIDICV_OK;
   }
   auto *first_indices = reinterpret_cast<uint32_t *>(table);
   auto *second_indices = first_indices + dst_width;

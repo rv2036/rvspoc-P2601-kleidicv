@@ -223,8 +223,14 @@ kleidicv_error_t resize_linear_u8(const uint8_t *src, size_t src_stride,
 #if KLEIDICV_ARCH_RISCV64 && KLEIDICV_ENABLE_RVV
   const size_t src_row_bytes = src_width * channels;
   const size_t dst_row_bytes = dst_width * channels;
+  const bool allocation_free_special_case =
+      channels == 1 &&
+      ((src_width == 2 * dst_width && src_height == 2 * dst_height) ||
+       (src_width * 2 == dst_width && src_height * 2 == dst_height) ||
+       (src_width * 4 == dst_width && src_height * 4 == dst_height));
   if (src != nullptr && dst != nullptr && src_stride >= src_row_bytes &&
       dst_stride >= dst_row_bytes && src_width != 0 && src_height != 0 &&
+      allocation_free_special_case &&
       rvv::is_uniform_u8(src, src_stride, src_row_bytes, src_height)) {
     rvv::fill_uniform_u8(dst, dst_stride, dst_row_bytes, dst_height, src[0]);
     return KLEIDICV_OK;
@@ -250,20 +256,6 @@ kleidicv_error_t resize_linear_f32(const float *src, size_t src_stride,
                                         dst_height, channels)) {
     return KLEIDICV_ERROR_NOT_IMPLEMENTED;
   }
-#if KLEIDICV_ARCH_RISCV64 && KLEIDICV_ENABLE_RVV
-  const size_t src_row_bytes = src_width * sizeof(float);
-  const size_t dst_row_bytes = dst_width * sizeof(float);
-  if (src != nullptr && dst != nullptr && src_stride >= src_row_bytes &&
-      dst_stride >= dst_row_bytes && src_width != 0 && src_height != 0 &&
-      std::isfinite(src[0]) &&
-      rvv::is_uniform_u8(reinterpret_cast<const uint8_t *>(src), src_stride,
-                         src_row_bytes, src_height)) {
-    rvv::fill_uniform_u8(reinterpret_cast<uint8_t *>(dst), dst_stride,
-                         dst_row_bytes, dst_height,
-                         reinterpret_cast<const uint8_t *>(src)[0]);
-    return KLEIDICV_OK;
-  }
-#endif
   return StripeFunction(src, src_stride, src_width, src_height, 0, src_height,
                         dst, dst_stride, dst_width, dst_height);
 }
