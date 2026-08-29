@@ -106,6 +106,19 @@ int main() {
   });
   const float float_checksum = floats[kElements / 13];
 
+  std::vector<float> exp_input(kElements);
+  std::vector<float> exp_output(kElements);
+  for (size_t i = 0; i < kElements; ++i) {
+    exp_input[i] = static_cast<float>(static_cast<int>(i % 2001) - 1000) /
+                   100.0F;
+  }
+  const double exp_ns = measure_ns_per_element([&] {
+    return kleidicv_exp_f32(exp_input.data(), kElements * sizeof(float),
+                            exp_output.data(), kElements * sizeof(float),
+                            kElements, 1);
+  });
+  const float exp_checksum = exp_output[kElements / 17];
+
   float sum = 0.0F;
   const double sum_ns = measure_ns_per_element([&] {
     return kleidicv_sum_f32(floats.data(), kElements * sizeof(float),
@@ -180,7 +193,8 @@ int main() {
   if (add_ns < 0.0 || threshold_ns < 0.0 || count_ns < 0.0 ||
       min_max_ns < 0.0 || min_max_loc_ns < 0.0 || sum_ns < 0.0 ||
       gray_to_rgba_ns < 0.0 || split_ns < 0.0 || rgba_to_bgr_ns < 0.0 ||
-      u8_to_f32_ns < 0.0 || f32_to_u8_ns < 0.0 || transpose_ns < 0.0 ||
+      u8_to_f32_ns < 0.0 || exp_ns < 0.0 || f32_to_u8_ns < 0.0 ||
+      transpose_ns < 0.0 ||
       multiply_ns < 0.0 || scale_u8_ns < 0.0 || scale_f32_ns < 0.0 ||
       dilate_ns < 0.0 || sobel_ns < 0.0 || scharr_ns < 0.0 ||
       resize_quarter_ns < 0.0) {
@@ -205,6 +219,8 @@ int main() {
               static_cast<unsigned>(bgr_checksum));
   std::printf("u8_to_f32 %.4f ns/element checksum=%.1f\n", u8_to_f32_ns,
               static_cast<double>(float_checksum));
+  std::printf("exp_f32 %.4f ns/element checksum=%.6g\n", exp_ns,
+              static_cast<double>(exp_checksum));
   std::printf("sum_f32 %.4f ns/element sum=%.1f\n", sum_ns,
               static_cast<double>(sum));
   std::printf("f32_to_u8 %.4f ns/element checksum=%u\n", f32_to_u8_ns,
