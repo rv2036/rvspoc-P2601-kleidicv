@@ -161,12 +161,20 @@ int main() {
   });
   const int16_t sobel_checksum = sobel[kElements / 37];
 
+  std::vector<int16_t> scharr(kElements * 2);
+  const double scharr_ns = measure_ns_per_element([&] {
+    return kleidicv_scharr_interleaved_s16_u8(
+        src_a.data(), kMatrixSide, kMatrixSide, kMatrixSide, 1, scharr.data(),
+        (kMatrixSide - 2) * 2 * sizeof(int16_t));
+  });
+  const int16_t scharr_checksum = scharr[kElements / 41];
+
   if (add_ns < 0.0 || threshold_ns < 0.0 || count_ns < 0.0 ||
       min_max_ns < 0.0 || min_max_loc_ns < 0.0 || sum_ns < 0.0 ||
       gray_to_rgba_ns < 0.0 || split_ns < 0.0 || rgba_to_bgr_ns < 0.0 ||
       u8_to_f32_ns < 0.0 || f32_to_u8_ns < 0.0 || transpose_ns < 0.0 ||
       multiply_ns < 0.0 || scale_u8_ns < 0.0 || scale_f32_ns < 0.0 ||
-      dilate_ns < 0.0 || sobel_ns < 0.0) {
+      dilate_ns < 0.0 || sobel_ns < 0.0 || scharr_ns < 0.0) {
     std::fputs("benchmark operation failed\n", stderr);
     return 1;
   }
@@ -204,5 +212,7 @@ int main() {
               static_cast<unsigned>(dilate_checksum));
   std::printf("sobel_horizontal_u8 %.4f ns/pixel checksum=%d\n", sobel_ns,
               static_cast<int>(sobel_checksum));
+  std::printf("scharr_interleaved_u8 %.4f ns/source-pixel checksum=%d\n",
+              scharr_ns, static_cast<int>(scharr_checksum));
   return 0;
 }

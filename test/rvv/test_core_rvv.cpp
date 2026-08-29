@@ -580,6 +580,45 @@ bool test_sobel() {
          equal(vertical, vertical_expected, "sobel_vertical");
 }
 
+bool test_scharr() {
+  constexpr size_t kWidth = 19;
+  constexpr size_t kHeight = 5;
+  constexpr size_t kChannels = 3;
+  constexpr size_t kOutputWidth = kWidth - 2;
+  constexpr size_t kOutputHeight = kHeight - 2;
+  constexpr size_t kOutputChannels = kChannels * 2;
+  std::array<uint8_t, kWidth * kHeight * kChannels> input{};
+  std::array<int16_t, kOutputWidth * kOutputHeight * kOutputChannels> actual{};
+  std::array<int16_t, actual.size()> expected{};
+  for (size_t i = 0; i < input.size(); ++i) {
+    input[i] = static_cast<uint8_t>(i * 31 + 5);
+  }
+  auto sample = [&](size_t y, size_t x, size_t c) {
+    return static_cast<int>(input[(y * kWidth + x) * kChannels + c]);
+  };
+  for (size_t y = 0; y < kOutputHeight; ++y) {
+    for (size_t x = 0; x < kOutputWidth; ++x) {
+      for (size_t c = 0; c < kChannels; ++c) {
+        const size_t index =
+            (y * kOutputWidth + x) * kOutputChannels + 2 * c;
+        expected[index] = static_cast<int16_t>(
+            3 * (sample(y, x + 2, c) - sample(y, x, c) +
+                 sample(y + 2, x + 2, c) - sample(y + 2, x, c)) +
+            10 * (sample(y + 1, x + 2, c) - sample(y + 1, x, c)));
+        expected[index + 1] = static_cast<int16_t>(
+            3 * (sample(y + 2, x, c) - sample(y, x, c) +
+                 sample(y + 2, x + 2, c) - sample(y, x + 2, c)) +
+            10 * (sample(y + 2, x + 1, c) - sample(y, x + 1, c)));
+      }
+    }
+  }
+  return kleidicv_scharr_interleaved_s16_u8(
+             input.data(), kWidth * kChannels, kWidth, kHeight, kChannels,
+             actual.data(), kOutputWidth * kOutputChannels * sizeof(int16_t)) ==
+             KLEIDICV_OK &&
+         equal(actual, expected, "scharr_interleaved");
+}
+
 }  // namespace
 
 int main() {
@@ -588,7 +627,8 @@ int main() {
       !test_statistics() || !test_channel_conversions() ||
       !test_split_merge() || !test_float_conversions() ||
       !test_rotate_transpose() || !test_saturating_multiply() ||
-      !test_scale() || !test_morphology() || !test_sobel()) {
+      !test_scale() || !test_morphology() || !test_sobel() ||
+      !test_scharr()) {
     return 1;
   }
   std::puts("KleidiCV RVV smoke tests passed");

@@ -8,7 +8,8 @@
 
 KLEIDICV_MULTIVERSION_C_API_WITH_SME(
     kleidicv_scharr_interleaved_stripe_s16_u8,
-    &kleidicv::neon::kleidicv_scharr_interleaved_stripe_s16_u8,
+    &kleidicv::KLEIDICV_BASELINE_NAMESPACE::
+        kleidicv_scharr_interleaved_stripe_s16_u8,
     KLEIDICV_SVE2_IMPL_IF(
         &kleidicv::sve2::kleidicv_scharr_interleaved_stripe_s16_u8),
     &kleidicv::sme::kleidicv_scharr_interleaved_stripe_s16_u8,
