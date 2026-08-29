@@ -11,6 +11,17 @@
 
 #include "kleidicv/kleidicv.h"
 
+extern "C" {
+KLEIDICV_API_DECLARATION(kleidicv_resize_to_quarter_u8,
+                         const uint8_t *src, size_t src_stride,
+                         size_t src_width, size_t src_height, uint8_t *dst,
+                         size_t dst_stride);
+KLEIDICV_API_DECLARATION(kleidicv_resize_to_quarter_u8_sme,
+                         const uint8_t *src, size_t src_stride,
+                         size_t src_width, size_t src_height, uint8_t *dst,
+                         size_t dst_stride);
+}
+
 #define KLEIDICV_RESIZE_MAX_WIDTH_OR_HEIGHT ((1ULL << 24) - 1)
 
 namespace kleidicv {
@@ -107,6 +118,12 @@ kleidicv_error_t kleidicv_resize_linear_stripe_f32(
     size_t y_begin, size_t y_end, float *dst, size_t dst_stride,
     size_t dst_width, size_t dst_height);
 }  // namespace neon
+
+namespace rvv {
+kleidicv_error_t resize_to_quarter_u8(const uint8_t *src, size_t src_stride,
+                                      size_t src_width, size_t src_height,
+                                      uint8_t *dst, size_t dst_stride);
+}  // namespace rvv
 
 namespace sve2 {
 kleidicv_error_t resize_to_quarter_u8(const uint8_t *src, size_t src_stride,

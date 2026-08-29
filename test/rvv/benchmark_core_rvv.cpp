@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "kleidicv/kleidicv.h"
+#include "kleidicv/resize/resize_linear.h"
 
 namespace {
 
@@ -169,12 +170,20 @@ int main() {
   });
   const int16_t scharr_checksum = scharr[kElements / 41];
 
+  const double resize_quarter_ns = measure_ns_per_element([&] {
+    return kleidicv_resize_to_quarter_u8(
+        src_a.data(), kMatrixSide, kMatrixSide, kMatrixSide, dst.data(),
+        kMatrixSide / 2);
+  });
+  const uint8_t resize_quarter_checksum = dst[kElements / 43];
+
   if (add_ns < 0.0 || threshold_ns < 0.0 || count_ns < 0.0 ||
       min_max_ns < 0.0 || min_max_loc_ns < 0.0 || sum_ns < 0.0 ||
       gray_to_rgba_ns < 0.0 || split_ns < 0.0 || rgba_to_bgr_ns < 0.0 ||
       u8_to_f32_ns < 0.0 || f32_to_u8_ns < 0.0 || transpose_ns < 0.0 ||
       multiply_ns < 0.0 || scale_u8_ns < 0.0 || scale_f32_ns < 0.0 ||
-      dilate_ns < 0.0 || sobel_ns < 0.0 || scharr_ns < 0.0) {
+      dilate_ns < 0.0 || sobel_ns < 0.0 || scharr_ns < 0.0 ||
+      resize_quarter_ns < 0.0) {
     std::fputs("benchmark operation failed\n", stderr);
     return 1;
   }
@@ -214,5 +223,8 @@ int main() {
               static_cast<int>(sobel_checksum));
   std::printf("scharr_interleaved_u8 %.4f ns/source-pixel checksum=%d\n",
               scharr_ns, static_cast<int>(scharr_checksum));
+  std::printf("resize_to_quarter_u8 %.4f ns/source-pixel checksum=%u\n",
+              resize_quarter_ns,
+              static_cast<unsigned>(resize_quarter_checksum));
   return 0;
 }

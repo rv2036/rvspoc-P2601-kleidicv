@@ -10,6 +10,7 @@
 #include <limits>
 
 #include "kleidicv/kleidicv.h"
+#include "kleidicv/resize/resize_linear.h"
 
 namespace {
 
@@ -619,6 +620,36 @@ bool test_scharr() {
          equal(actual, expected, "scharr_interleaved");
 }
 
+bool test_resize_to_quarter() {
+  constexpr size_t kSrcWidth = 38;
+  constexpr size_t kSrcHeight = 10;
+  constexpr size_t kSrcStride = 43;
+  constexpr size_t kDstWidth = kSrcWidth / 2;
+  constexpr size_t kDstHeight = kSrcHeight / 2;
+  constexpr size_t kDstStride = 23;
+  std::array<uint8_t, kSrcStride * kSrcHeight> input{};
+  std::array<uint8_t, kDstStride * kDstHeight> actual{};
+  std::array<uint8_t, kDstStride * kDstHeight> expected{};
+  for (size_t y = 0; y < kSrcHeight; ++y) {
+    for (size_t x = 0; x < kSrcWidth; ++x) {
+      input[y * kSrcStride + x] = static_cast<uint8_t>(y * 41 + x * 23 + 3);
+    }
+  }
+  for (size_t y = 0; y < kDstHeight; ++y) {
+    for (size_t x = 0; x < kDstWidth; ++x) {
+      const size_t source = 2 * y * kSrcStride + 2 * x;
+      const uint16_t sum = static_cast<uint16_t>(input[source]) +
+                           input[source + 1] + input[source + kSrcStride] +
+                           input[source + kSrcStride + 1];
+      expected[y * kDstStride + x] = static_cast<uint8_t>((sum + 2) >> 2);
+    }
+  }
+  return kleidicv_resize_to_quarter_u8(
+             input.data(), kSrcStride, kSrcWidth, kSrcHeight, actual.data(),
+             kDstStride) == KLEIDICV_OK &&
+         equal(actual, expected, "resize_to_quarter");
+}
+
 }  // namespace
 
 int main() {
@@ -628,7 +659,7 @@ int main() {
       !test_split_merge() || !test_float_conversions() ||
       !test_rotate_transpose() || !test_saturating_multiply() ||
       !test_scale() || !test_morphology() || !test_sobel() ||
-      !test_scharr()) {
+      !test_scharr() || !test_resize_to_quarter()) {
     return 1;
   }
   std::puts("KleidiCV RVV smoke tests passed");

@@ -61,12 +61,6 @@ KLEIDICV_MULTIVERSION_C_API_VECLEN(
 KLEIDICV_DEFINE_C_API_ALL(kleidicv_resize_linear_stripe_f32,
                           kleidicv_resize_linear_stripe_f32);
 
-KLEIDICV_MULTIVERSION_C_API_WITH_SME(
-    kleidicv_resize_to_quarter_u8, &kleidicv::neon::resize_to_quarter_u8,
-    KLEIDICV_SVE2_IMPL_IF(&kleidicv::sve2::resize_to_quarter_u8),
-    &kleidicv::sme::resize_to_quarter_u8,
-    KLEIDICV_SME2_IMPL_IF(&kleidicv::sme2::resize_to_quarter_u8));
-
 namespace kleidicv {
 
 // This function is too complex, but disable the warning for now.
