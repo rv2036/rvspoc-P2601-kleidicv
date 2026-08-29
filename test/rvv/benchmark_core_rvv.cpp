@@ -171,9 +171,9 @@ int main() {
   const int16_t scharr_checksum = scharr[kElements / 41];
 
   const double resize_quarter_ns = measure_ns_per_element([&] {
-    return kleidicv_resize_to_quarter_u8(
+    return kleidicv_resize_linear_u8(
         src_a.data(), kMatrixSide, kMatrixSide, kMatrixSide, dst.data(),
-        kMatrixSide / 2);
+        kMatrixSide / 2, kMatrixSide / 2, kMatrixSide / 2, 1);
   });
   const uint8_t resize_quarter_checksum = dst[kElements / 43];
 

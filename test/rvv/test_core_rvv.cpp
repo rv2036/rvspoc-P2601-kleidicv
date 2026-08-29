@@ -644,10 +644,73 @@ bool test_resize_to_quarter() {
       expected[y * kDstStride + x] = static_cast<uint8_t>((sum + 2) >> 2);
     }
   }
-  return kleidicv_resize_to_quarter_u8(
+  if (kleidicv_resize_linear_u8(
              input.data(), kSrcStride, kSrcWidth, kSrcHeight, actual.data(),
-             kDstStride) == KLEIDICV_OK &&
-         equal(actual, expected, "resize_to_quarter");
+             kDstStride, kDstWidth, kDstHeight, 1) != KLEIDICV_OK ||
+      !equal(actual, expected, "resize_to_quarter")) {
+    return false;
+  }
+
+  const std::array<uint8_t, 6> upscale_input = {0, 40, 100, 160, 220, 255};
+  std::array<uint8_t, 24> upscale_actual{};
+  const std::array<uint8_t, 24> upscale_expected = {
+      0,   10,  30,  55,  85,  100, 40,  51,  74,  98,  125, 139,
+      120, 134, 161, 185, 206, 216, 160, 175, 205, 229, 246, 255};
+  if (kleidicv_resize_linear_u8(upscale_input.data(), 3, 3, 2,
+                                upscale_actual.data(), 6, 6, 4, 1) !=
+          KLEIDICV_OK ||
+      !equal(upscale_actual, upscale_expected, "resize_upscale_2x")) {
+    return false;
+  }
+
+  constexpr size_t kDownSrcWidth = 11;
+  constexpr size_t kDownSrcHeight = 7;
+  constexpr size_t kDownDstWidth = 5;
+  constexpr size_t kDownDstHeight = 4;
+  constexpr size_t kChannels = 3;
+  std::array<uint8_t, kDownSrcWidth * kDownSrcHeight * kChannels> down_input{};
+  std::array<uint8_t, kDownDstWidth * kDownDstHeight * kChannels> down_actual{};
+  for (size_t i = 0; i < down_input.size(); ++i) {
+    down_input[i] = static_cast<uint8_t>(i * 17 + 9);
+  }
+  if (kleidicv_resize_linear_u8(
+          down_input.data(), kDownSrcWidth * kChannels, kDownSrcWidth,
+          kDownSrcHeight, down_actual.data(), kDownDstWidth * kChannels,
+          kDownDstWidth, kDownDstHeight, kChannels) != KLEIDICV_OK) {
+    return false;
+  }
+  const double inverse_x =
+      static_cast<double>(kDownSrcWidth) / kDownDstWidth;
+  const double inverse_y =
+      static_cast<double>(kDownSrcHeight) / kDownDstHeight;
+  for (size_t y = 0; y < kDownDstHeight; ++y) {
+    const double sy = (static_cast<double>(y) + 0.5) * inverse_y - 0.5;
+    const size_t y0 = static_cast<size_t>(sy);
+    const double fy = sy - static_cast<double>(y0);
+    for (size_t x = 0; x < kDownDstWidth; ++x) {
+      const double sx = (static_cast<double>(x) + 0.5) * inverse_x - 0.5;
+      const size_t x0 = static_cast<size_t>(sx);
+      const double fx = sx - std::floor(sx);
+      for (size_t c = 0; c < kChannels; ++c) {
+        const size_t top = (y0 * kDownSrcWidth + x0) * kChannels + c;
+        const size_t bottom = top + kDownSrcWidth * kChannels;
+        const double value =
+            (1.0 - fy) * ((1.0 - fx) * down_input[top] +
+                          fx * down_input[top + kChannels]) +
+            fy * ((1.0 - fx) * down_input[bottom] +
+                  fx * down_input[bottom + kChannels]);
+        const int expected_value = std::lroundf(static_cast<float>(value));
+        const int actual_value =
+            down_actual[(y * kDownDstWidth + x) * kChannels + c];
+        if (std::abs(actual_value - expected_value) > 2) {
+          std::fprintf(stderr, "resize_downscale failed at %zu/%zu/%zu\n", y,
+                       x, c);
+          return false;
+        }
+      }
+    }
+  }
+  return true;
 }
 
 }  // namespace

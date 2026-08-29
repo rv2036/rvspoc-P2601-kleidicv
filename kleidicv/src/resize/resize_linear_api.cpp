@@ -12,7 +12,7 @@
 
 #define KLEIDICV_DEFINE_C_API_ALL(name, called_name)      \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                   \
-      name, &kleidicv::neon::called_name,                 \
+      name, &kleidicv::KLEIDICV_BASELINE_NAMESPACE::called_name, \
       KLEIDICV_SVE2_IMPL_IF(kleidicv::sve2::called_name), \
       &kleidicv::sme::called_name, &kleidicv::sme2::called_name)
 
@@ -23,37 +23,43 @@ KLEIDICV_DEFINE_C_API_ALL(kleidicv_resize_4x4_stripe_u8,
 
 KLEIDICV_MULTIVERSION_C_API_VECLEN(
     kleidicv_resize_1ch_r2_stripe_u8,
-    (&kleidicv::neon::kleidicv_resize_generic_stripe_u8<2, 1>),
+    (&kleidicv::KLEIDICV_BASELINE_NAMESPACE::
+         kleidicv_resize_generic_stripe_u8<2, 1>),
     (&kleidicv::sve2::kleidicv_resize_generic_stripe_u8<2, 1>),
     (&kleidicv::sme::kleidicv_resize_generic_stripe_u8<2, 1>),
     (&kleidicv::sme2::kleidicv_resize_generic_stripe_u8<2, 1>), 16, 64);
 KLEIDICV_MULTIVERSION_C_API_VECLEN(
     kleidicv_resize_1ch_r3_stripe_u8,
-    (&kleidicv::neon::kleidicv_resize_generic_stripe_u8<3, 1>),
+    (&kleidicv::KLEIDICV_BASELINE_NAMESPACE::
+         kleidicv_resize_generic_stripe_u8<3, 1>),
     (&kleidicv::sve2::kleidicv_resize_generic_stripe_u8<3, 1>),
     (&kleidicv::sme::kleidicv_resize_generic_stripe_u8<3, 1>),
     (&kleidicv::sme2::kleidicv_resize_generic_stripe_u8<3, 1>), 16, 64);
 KLEIDICV_MULTIVERSION_C_API_VECLEN(
     kleidicv_resize_2ch_r2_stripe_u8,
-    (&kleidicv::neon::kleidicv_resize_generic_stripe_u8<2, 2>),
+    (&kleidicv::KLEIDICV_BASELINE_NAMESPACE::
+         kleidicv_resize_generic_stripe_u8<2, 2>),
     (&kleidicv::sve2::kleidicv_resize_generic_stripe_u8<2, 2>),
     (&kleidicv::sme::kleidicv_resize_generic_stripe_u8<2, 2>),
     (&kleidicv::sme2::kleidicv_resize_generic_stripe_u8<2, 2>), 16, 64);
 KLEIDICV_MULTIVERSION_C_API_VECLEN(
     kleidicv_resize_2ch_r3_stripe_u8,
-    (&kleidicv::neon::kleidicv_resize_generic_stripe_u8<3, 2>),
+    (&kleidicv::KLEIDICV_BASELINE_NAMESPACE::
+         kleidicv_resize_generic_stripe_u8<3, 2>),
     (&kleidicv::sve2::kleidicv_resize_generic_stripe_u8<3, 2>),
     (&kleidicv::sme::kleidicv_resize_generic_stripe_u8<3, 2>),
     (&kleidicv::sme2::kleidicv_resize_generic_stripe_u8<3, 2>), 16, 64);
 KLEIDICV_MULTIVERSION_C_API_VECLEN(
     kleidicv_resize_3ch_r2_stripe_u8,
-    (&kleidicv::neon::kleidicv_resize_generic_stripe_u8<2, 3>),
+    (&kleidicv::KLEIDICV_BASELINE_NAMESPACE::
+         kleidicv_resize_generic_stripe_u8<2, 3>),
     (&kleidicv::sve2::kleidicv_resize_generic_stripe_u8<2, 3>),
     (&kleidicv::sme::kleidicv_resize_generic_stripe_u8<2, 3>),
     (&kleidicv::sme2::kleidicv_resize_generic_stripe_u8<2, 3>), 16, 64);
 KLEIDICV_MULTIVERSION_C_API_VECLEN(
     kleidicv_resize_3ch_r3_stripe_u8,
-    (&kleidicv::neon::kleidicv_resize_generic_stripe_u8<3, 3>),
+    (&kleidicv::KLEIDICV_BASELINE_NAMESPACE::
+         kleidicv_resize_generic_stripe_u8<3, 3>),
     (&kleidicv::sve2::kleidicv_resize_generic_stripe_u8<3, 3>),
     (&kleidicv::sme::kleidicv_resize_generic_stripe_u8<3, 3>),
     (&kleidicv::sme2::kleidicv_resize_generic_stripe_u8<3, 3>), 16, 64);
@@ -189,7 +195,7 @@ kleidicv_error_t resize_linear_stripe_u8(const uint8_t *src, size_t src_stride,
 
   // SVE variant does not handle the rightmost lanes of b and d vectors for 3
   // channel images, so if over 2.8, use the Neon variant only
-  return neon::kleidicv_resize_generic_stripe_u8<3, 3>(
+  return KLEIDICV_BASELINE_NAMESPACE::kleidicv_resize_generic_stripe_u8<3, 3>(
       src, src_stride, src_width, src_height, y_begin, y_end, dst, dst_stride,
       dst_width, dst_height);
 }
