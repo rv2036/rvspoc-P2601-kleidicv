@@ -16,11 +16,15 @@
 #include "stddef.h"
 #endif  // __cplusplus
 
+#include "kleidicv/config.h"
+
 // This is defined in arm_neon.h or arm_sve.h, but we need it before including
 // those.
+#if KLEIDICV_ARCH_RISCV64
+typedef _Float16 float16_t;
+#else
 typedef __fp16 float16_t;
-
-#include "kleidicv/config.h"
+#endif
 
 /// Error values reported by KleidiCV
 typedef enum KLEIDICV_NODISCARD {

@@ -1,0 +1,218 @@
+// SPDX-FileCopyrightText: 2026 Zhuozhao Xia
+//
+// SPDX-License-Identifier: Apache-2.0
+
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <limits>
+
+#include "kleidicv/kleidicv.h"
+
+namespace {
+
+template <typename T, size_t N>
+bool equal(const std::array<T, N> &actual, const std::array<T, N> &expected,
+           const char *name) {
+  for (size_t i = 0; i < N; ++i) {
+    if (actual[i] != expected[i]) {
+      std::fprintf(stderr, "%s failed at %zu: got %g, expected %g\n", name, i,
+                   static_cast<double>(actual[i]),
+                   static_cast<double>(expected[i]));
+      return false;
+    }
+  }
+  return true;
+}
+
+bool test_saturating_arithmetic() {
+  constexpr size_t kWidth = 19;
+  std::array<int8_t, kWidth> a{};
+  std::array<int8_t, kWidth> b{};
+  std::array<int8_t, kWidth> actual{};
+  std::array<int8_t, kWidth> expected{};
+  for (size_t i = 0; i < kWidth; ++i) {
+    a[i] = static_cast<int8_t>(i % 2 == 0 ? 120 : -120);
+    b[i] = static_cast<int8_t>(i % 3 == 0 ? 20 : -20);
+    const int value = static_cast<int>(a[i]) + static_cast<int>(b[i]);
+    expected[i] = static_cast<int8_t>(
+        value > 127 ? 127 : (value < -128 ? -128 : value));
+  }
+  if (kleidicv_saturating_add_s8(a.data(), kWidth, b.data(), kWidth,
+                                 actual.data(), kWidth, kWidth, 1) !=
+          KLEIDICV_OK ||
+      !equal(actual, expected, "saturating_add_s8")) {
+    return false;
+  }
+
+  std::array<uint8_t, kWidth> ua{};
+  std::array<uint8_t, kWidth> ub{};
+  std::array<uint8_t, kWidth> uactual{};
+  std::array<uint8_t, kWidth> uexpected{};
+  for (size_t i = 0; i < kWidth; ++i) {
+    ua[i] = static_cast<uint8_t>(i * 7);
+    ub[i] = static_cast<uint8_t>(i * 11);
+    uexpected[i] = ua[i] < ub[i] ? 0 : static_cast<uint8_t>(ua[i] - ub[i]);
+  }
+  if (kleidicv_saturating_sub_u8(ua.data(), kWidth, ub.data(), kWidth,
+                                 uactual.data(), kWidth, kWidth, 1) !=
+          KLEIDICV_OK ||
+      !equal(uactual, uexpected, "saturating_sub_u8")) {
+    return false;
+  }
+
+  const std::array<int32_t, 5> da = {
+      std::numeric_limits<int32_t>::lowest(), -8, 10, 90,
+      std::numeric_limits<int32_t>::max()};
+  const std::array<int32_t, 5> db = {std::numeric_limits<int32_t>::max(), 7,
+                                     -20, 10,
+                                     std::numeric_limits<int32_t>::lowest()};
+  std::array<int32_t, 5> dactual{};
+  const std::array<int32_t, 5> dexpected = {
+      std::numeric_limits<int32_t>::max(), 15, 30, 80,
+      std::numeric_limits<int32_t>::max()};
+  return kleidicv_saturating_absdiff_s32(
+             da.data(), sizeof(da), db.data(), sizeof(db), dactual.data(),
+             sizeof(dactual), da.size(), 1) == KLEIDICV_OK &&
+         equal(dactual, dexpected, "saturating_absdiff_s32");
+}
+
+bool test_u8_operations() {
+  constexpr size_t kWidth = 19;
+  std::array<uint8_t, kWidth> a{};
+  std::array<uint8_t, kWidth> b{};
+  for (size_t i = 0; i < kWidth; ++i) {
+    a[i] = static_cast<uint8_t>(i * 13);
+    b[i] = static_cast<uint8_t>(255 - i * 9);
+  }
+
+  std::array<uint8_t, kWidth> actual{};
+  std::array<uint8_t, kWidth> expected{};
+  for (size_t i = 0; i < kWidth; ++i) {
+    expected[i] = static_cast<uint8_t>(a[i] & b[i]);
+  }
+  if (kleidicv_bitwise_and(a.data(), kWidth, b.data(), kWidth, actual.data(),
+                           kWidth, kWidth, 1) != KLEIDICV_OK ||
+      !equal(actual, expected, "bitwise_and")) {
+    return false;
+  }
+
+  for (size_t i = 0; i < kWidth; ++i) {
+    expected[i] = a[i] > 100 ? 37 : 0;
+  }
+  if (kleidicv_threshold_binary_u8(a.data(), kWidth, actual.data(), kWidth,
+                                   kWidth, 1, 100, 37) != KLEIDICV_OK ||
+      !equal(actual, expected, "threshold_binary_u8")) {
+    return false;
+  }
+
+  for (size_t i = 0; i < kWidth; ++i) {
+    expected[i] = a[i] == b[i] ? 0xFF : 0;
+  }
+  if (kleidicv_compare_equal_u8(a.data(), kWidth, b.data(), kWidth,
+                                actual.data(), kWidth, kWidth, 1) !=
+          KLEIDICV_OK ||
+      !equal(actual, expected, "compare_equal_u8")) {
+    return false;
+  }
+
+  for (size_t i = 0; i < kWidth; ++i) {
+    expected[i] = a[i] > b[i] ? 0xFF : 0;
+  }
+  if (kleidicv_compare_greater_u8(a.data(), kWidth, b.data(), kWidth,
+                                  actual.data(), kWidth, kWidth, 1) !=
+          KLEIDICV_OK ||
+      !equal(actual, expected, "compare_greater_u8")) {
+    return false;
+  }
+
+  for (size_t i = 0; i < kWidth; ++i) {
+    expected[i] = a[i] >= 50 && a[i] <= 170 ? 0xFF : 0;
+  }
+  return kleidicv_in_range_u8(a.data(), kWidth, actual.data(), kWidth, kWidth,
+                              1, 50, 170) == KLEIDICV_OK &&
+         equal(actual, expected, "in_range_u8");
+}
+
+bool test_float_range_and_stride() {
+  constexpr size_t kWidth = 5;
+  constexpr size_t kStrideElements = 8;
+  constexpr size_t kHeight = 2;
+  const std::array<float, kStrideElements * kHeight> src = {
+      -2.0F, -1.0F, 0.0F, 1.0F, 2.0F, 99.0F, 99.0F, 99.0F,
+      0.5F,  1.5F,  2.5F, 3.5F, 4.5F, 99.0F, 99.0F, 99.0F};
+  std::array<uint8_t, kStrideElements * kHeight> actual{};
+  const std::array<uint8_t, kStrideElements * kHeight> expected = {
+      0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0,
+      0xFF, 0xFF, 0, 0, 0, 0, 0, 0};
+  return kleidicv_in_range_f32(
+             src.data(), kStrideElements * sizeof(float), actual.data(),
+             kStrideElements, kWidth, kHeight, -1.0F, 2.0F) == KLEIDICV_OK &&
+         equal(actual, expected, "in_range_f32_stride");
+}
+
+bool test_add_abs_threshold() {
+  const std::array<int16_t, 7> a = {
+      std::numeric_limits<int16_t>::lowest(), -100, 20, 400, -10, 0, 30000};
+  const std::array<int16_t, 7> b = {1, -50, 30, -400, -20, 0, 30000};
+  std::array<int16_t, 7> actual{};
+  const std::array<int16_t, 7> expected = {32767, 150, 0, 800, 0, 0, 32767};
+  return kleidicv_saturating_add_abs_with_threshold_s16(
+             a.data(), sizeof(a), b.data(), sizeof(b), actual.data(),
+             sizeof(actual), a.size(), 1, 100) == KLEIDICV_OK &&
+         equal(actual, expected, "add_abs_with_threshold_s16");
+}
+
+bool test_statistics() {
+  constexpr size_t kWidth = 7;
+  constexpr size_t kStride = 10;
+  const std::array<uint8_t, kStride * 2> src = {
+      4, 0, 9, 2, 0, 8, 7, 99, 99, 99,
+      3, 1, 0, 6, 5, 0, 9, 99, 99, 99};
+  size_t count = 0;
+  if (kleidicv_count_nonzeros_u8(src.data(), kStride, kWidth, 2, &count) !=
+          KLEIDICV_OK ||
+      count != 10) {
+    std::fprintf(stderr, "count_nonzeros_u8 failed: got %zu\n", count);
+    return false;
+  }
+
+  uint8_t minimum = 0;
+  uint8_t maximum = 0;
+  if (kleidicv_min_max_u8(src.data(), kStride, kWidth, 2, &minimum, &maximum) !=
+          KLEIDICV_OK ||
+      minimum != 0 || maximum != 9) {
+    std::fprintf(stderr, "min_max_u8 failed: got %u/%u\n",
+                 static_cast<unsigned>(minimum),
+                 static_cast<unsigned>(maximum));
+    return false;
+  }
+
+  size_t min_offset = 0;
+  size_t max_offset = 0;
+  if (kleidicv_min_max_loc_u8(src.data(), kStride, kWidth, 2, &min_offset,
+                              &max_offset) != KLEIDICV_OK ||
+      min_offset != 1 || max_offset != 2) {
+    std::fprintf(stderr, "min_max_loc_u8 failed: got %zu/%zu\n", min_offset,
+                 max_offset);
+    return false;
+  }
+
+  const std::array<float, 5> floats = {1.25F, -2.5F, 4.0F, 0.25F, 2.0F};
+  float sum = 0.0F;
+  return kleidicv_sum_f32(floats.data(), sizeof(floats), floats.size(), 1,
+                          &sum) == KLEIDICV_OK &&
+         sum == 5.0F;
+}
+
+}  // namespace
+
+int main() {
+  if (!test_saturating_arithmetic() || !test_u8_operations() ||
+      !test_float_range_and_stride() || !test_add_abs_threshold() ||
+      !test_statistics()) {
+    return 1;
+  }
+  std::puts("KleidiCV RVV smoke tests passed");
+  return 0;
+}

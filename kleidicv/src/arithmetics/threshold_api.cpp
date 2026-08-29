@@ -7,12 +7,12 @@
 
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_BASELINE_NAMESPACE {
 template <typename T>
 kleidicv_error_t threshold_binary(const T *src, size_t src_stride, T *dst,
                                   size_t dst_stride, size_t width,
                                   size_t height, T threshold, T value);
-}  // namespace neon
+}  // namespace KLEIDICV_BASELINE_NAMESPACE
 
 namespace sve2 {
 template <typename T>
@@ -39,7 +39,7 @@ kleidicv_error_t threshold_binary(const T *src, size_t src_stride, T *dst,
 
 #define KLEIDICV_DEFINE_C_API(name, type)                             \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                               \
-      name, &kleidicv::neon::threshold_binary<type>,                  \
+      name, &kleidicv::KLEIDICV_BASELINE_NAMESPACE::threshold_binary<type>, \
       KLEIDICV_SVE2_IMPL_IF(&kleidicv::sve2::threshold_binary<type>), \
       &kleidicv::sme::threshold_binary<type>,                         \
       KLEIDICV_SME2_IMPL_IF(&kleidicv::sme2::threshold_binary<type>))

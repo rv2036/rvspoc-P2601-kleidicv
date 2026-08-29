@@ -7,13 +7,13 @@
 
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_BASELINE_NAMESPACE {
 
 template <typename T, typename TInternal>
 kleidicv_error_t sum(const T *src, size_t src_stride, size_t width,
                      size_t height, T *sum);
 
-}  // namespace neon
+}  // namespace KLEIDICV_BASELINE_NAMESPACE
 
 namespace sve2 {
 
@@ -42,7 +42,8 @@ kleidicv_error_t sum(const T *src, size_t src_stride, size_t width,
 }  // namespace kleidicv
 
 KLEIDICV_MULTIVERSION_C_API_WITH_SME(
-    kleidicv_sum_f32, (&kleidicv::neon::sum<float, double>),
+    kleidicv_sum_f32,
+    (&kleidicv::KLEIDICV_BASELINE_NAMESPACE::sum<float, double>),
     KLEIDICV_SVE2_IMPL_IF((&kleidicv::sve2::sum<float, double>)),
     (&kleidicv::sme::sum<float, double>),
     (&kleidicv::sme2::sum<float, double>));

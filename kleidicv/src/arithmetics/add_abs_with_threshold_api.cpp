@@ -8,14 +8,14 @@
 
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_BASELINE_NAMESPACE {
 
 template <typename T>
 kleidicv_error_t saturating_add_abs_with_threshold(
     const T *src_a, size_t src_a_stride, const T *src_b, size_t src_b_stride,
     T *dst, size_t dst_stride, size_t width, size_t height, T threshold);
 
-}  // namespace neon
+}  // namespace KLEIDICV_BASELINE_NAMESPACE
 
 namespace sve2 {
 template <typename T>
@@ -45,7 +45,9 @@ kleidicv_error_t saturating_add_abs_with_threshold(
 
 #define KLEIDICV_DEFINE_C_API(name, type)                             \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                               \
-      name, &kleidicv::neon::saturating_add_abs_with_threshold<type>, \
+      name,                                                          \
+      &kleidicv::KLEIDICV_BASELINE_NAMESPACE::                       \
+          saturating_add_abs_with_threshold<type>,                   \
       KLEIDICV_SVE2_IMPL_IF(                                          \
           &kleidicv::sve2::saturating_add_abs_with_threshold<type>),  \
       &kleidicv::sme::saturating_add_abs_with_threshold<type>,        \

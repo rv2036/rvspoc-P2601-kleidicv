@@ -7,7 +7,7 @@
 
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_BASELINE_NAMESPACE {
 template <typename ScalarType>
 kleidicv_error_t compare_equal(const ScalarType *src_a, size_t src_a_stride,
                                const ScalarType *src_b, size_t src_b_stride,
@@ -20,7 +20,7 @@ kleidicv_error_t compare_greater(const ScalarType *src_a, size_t src_a_stride,
                                  ScalarType *dst, size_t dst_stride,
                                  size_t width, size_t height);
 
-}  // namespace neon
+}  // namespace KLEIDICV_BASELINE_NAMESPACE
 
 namespace sve2 {
 template <typename ScalarType>
@@ -68,14 +68,14 @@ kleidicv_error_t compare_greater(const ScalarType *src_a, size_t src_a_stride,
 
 #define KLEIDICV_DEFINE_CMP_EQ_API(name, type)                     \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                            \
-      name, &kleidicv::neon::compare_equal<type>,                  \
+      name, &kleidicv::KLEIDICV_BASELINE_NAMESPACE::compare_equal<type>, \
       KLEIDICV_SVE2_IMPL_IF(&kleidicv::sve2::compare_equal<type>), \
       &kleidicv::sme::compare_equal<type>,                         \
       KLEIDICV_SME2_IMPL_IF(&kleidicv::sme2::compare_equal<type>))
 
 #define KLEIDICV_DEFINE_CMP_GT_API(name, type)                       \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                              \
-      name, &kleidicv::neon::compare_greater<type>,                  \
+      name, &kleidicv::KLEIDICV_BASELINE_NAMESPACE::compare_greater<type>, \
       KLEIDICV_SVE2_IMPL_IF(&kleidicv::sve2::compare_greater<type>), \
       &kleidicv::sme::compare_greater<type>,                         \
       KLEIDICV_SME2_IMPL_IF(&kleidicv::sme2::compare_greater<type>))

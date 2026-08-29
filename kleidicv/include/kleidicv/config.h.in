@@ -7,6 +7,10 @@
 
 // Main configuration switches.
 
+#cmakedefine01 KLEIDICV_ARCH_RISCV64
+
+#cmakedefine01 KLEIDICV_ENABLE_RVV
+
 #cmakedefine01 KLEIDICV_ENABLE_SME2
 
 #cmakedefine01 KLEIDICV_ENABLE_SME
@@ -51,9 +55,20 @@
 #define KLEIDICV_TARGET_SME2 0
 #endif
 
+// Set to '1' if compiling RVV code paths, otherwise it is set to '0'.
+#ifndef KLEIDICV_TARGET_RVV
+#define KLEIDICV_TARGET_RVV 0
+#endif
+
 // Derived configuration switches and macros below.
 
 #define KLEIDICV_TARGET_NAMESPACE kleidicv
+
+#if KLEIDICV_ARCH_RISCV64
+#define KLEIDICV_BASELINE_NAMESPACE rvv
+#else
+#define KLEIDICV_BASELINE_NAMESPACE neon
+#endif
 
 #if KLEIDICV_TARGET_NEON
 #define KLEIDICV_TARGET_FN_ATTRS KLEIDICV_ATTR_SECTION(".text.neon")
@@ -65,6 +80,12 @@
 #define KLEIDICV_TARGET_FN_ATTRS KLEIDICV_ATTR_SECTION(".text.sve2")
 #undef KLEIDICV_TARGET_NAMESPACE
 #define KLEIDICV_TARGET_NAMESPACE kleidicv::sve2
+#endif
+
+#if KLEIDICV_TARGET_RVV
+#define KLEIDICV_TARGET_FN_ATTRS KLEIDICV_ATTR_SECTION(".text.rvv")
+#undef KLEIDICV_TARGET_NAMESPACE
+#define KLEIDICV_TARGET_NAMESPACE kleidicv::rvv
 #endif
 
 #if KLEIDICV_TARGET_SME || KLEIDICV_TARGET_SME2

@@ -8,14 +8,14 @@
 
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_BASELINE_NAMESPACE {
 
 template <typename T>
 kleidicv_error_t bitwise_and(const T *src_a, size_t src_a_stride,
                              const T *src_b, size_t src_b_stride, T *dst,
                              size_t dst_stride, size_t width, size_t height);
 
-}  // namespace neon
+}  // namespace KLEIDICV_BASELINE_NAMESPACE
 
 namespace sve2 {
 
@@ -46,7 +46,7 @@ kleidicv_error_t bitwise_and(const T *src_a, size_t src_a_stride,
 
 #define KLEIDICV_DEFINE_C_API(name, type)                        \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                          \
-      name, &kleidicv::neon::bitwise_and<type>,                  \
+      name, &kleidicv::KLEIDICV_BASELINE_NAMESPACE::bitwise_and<type>, \
       KLEIDICV_SVE2_IMPL_IF(&kleidicv::sve2::bitwise_and<type>), \
       &kleidicv::sme::bitwise_and<type>,                         \
       KLEIDICV_SME2_IMPL_IF(&kleidicv::sme2::bitwise_and<type>))

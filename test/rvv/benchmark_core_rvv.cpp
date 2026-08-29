@@ -1,0 +1,72 @@
+// SPDX-FileCopyrightText: 2026 Zhuozhao Xia
+//
+// SPDX-License-Identifier: Apache-2.0
+
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+
+#include "kleidicv/kleidicv.h"
+
+namespace {
+
+constexpr size_t kElements = 4 * 1024 * 1024;
+constexpr size_t kIterations = 20;
+
+template <typename Callback>
+double measure_ns_per_element(Callback callback) {
+  const auto begin = std::chrono::steady_clock::now();
+  for (size_t iteration = 0; iteration < kIterations; ++iteration) {
+    if (callback() != KLEIDICV_OK) {
+      return -1.0;
+    }
+  }
+  const auto end = std::chrono::steady_clock::now();
+  const double nanoseconds =
+      std::chrono::duration<double, std::nano>(end - begin).count();
+  return nanoseconds / static_cast<double>(kElements * kIterations);
+}
+
+}  // namespace
+
+int main() {
+  std::vector<uint8_t> src_a(kElements);
+  std::vector<uint8_t> src_b(kElements);
+  std::vector<uint8_t> dst(kElements);
+  for (size_t i = 0; i < kElements; ++i) {
+    src_a[i] = static_cast<uint8_t>(i * 17 + 3);
+    src_b[i] = static_cast<uint8_t>(i * 29 + 11);
+  }
+
+  const double add_ns = measure_ns_per_element([&] {
+    return kleidicv_saturating_add_u8(
+        src_a.data(), kElements, src_b.data(), kElements, dst.data(),
+        kElements, kElements, 1);
+  });
+  const uint8_t add_checksum = dst[kElements / 3];
+
+  const double threshold_ns = measure_ns_per_element([&] {
+    return kleidicv_threshold_binary_u8(src_a.data(), kElements, dst.data(),
+                                        kElements, kElements, 1, 127, 255);
+  });
+  const uint8_t threshold_checksum = dst[kElements / 5];
+
+  size_t nonzero_count = 0;
+  const double count_ns = measure_ns_per_element([&] {
+    return kleidicv_count_nonzeros_u8(src_a.data(), kElements, kElements, 1,
+                                      &nonzero_count);
+  });
+
+  if (add_ns < 0.0 || threshold_ns < 0.0 || count_ns < 0.0) {
+    std::fputs("benchmark operation failed\n", stderr);
+    return 1;
+  }
+  std::printf("saturating_add_u8 %.4f ns/element checksum=%u\n", add_ns,
+              static_cast<unsigned>(add_checksum));
+  std::printf("threshold_binary_u8 %.4f ns/element checksum=%u\n",
+              threshold_ns, static_cast<unsigned>(threshold_checksum));
+  std::printf("count_nonzeros_u8 %.4f ns/element count=%zu\n", count_ns,
+              nonzero_count);
+  return 0;
+}

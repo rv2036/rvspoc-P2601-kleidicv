@@ -91,15 +91,15 @@
 #include "kleidicv/config.h"
 #include "kleidicv/ctypes.h"
 
-#ifndef __aarch64__
-#error "KleidiCV is only supported for aarch64"
+#if !defined(__aarch64__) && !(defined(__riscv) && __riscv_xlen == 64)
+#error "KleidiCV is only supported for AArch64 and RV64"
 #endif
 
-#ifdef __aarch64__
+#if defined(__aarch64__) || (defined(__riscv) && __riscv_xlen == 64)
 /// Maximum image size in pixels the library accepts.
 ///
-/// In case of AArch64 it is limited to (almost) 256 terapixels. This way 16 bit
-/// is left for any arithmetic operations around image size or width or height.
+/// On 64-bit targets it is limited to (almost) 256 terapixels. This way 16 bit
+/// is left for arithmetic operations around image size or width or height.
 #define KLEIDICV_MAX_IMAGE_PIXELS ((1ULL << 48) - 1)
 #endif
 

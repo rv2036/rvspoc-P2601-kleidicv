@@ -8,7 +8,7 @@
 
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_BASELINE_NAMESPACE {
 
 template <typename T>
 kleidicv_error_t saturating_absdiff(const T *src_a, size_t src_a_stride,
@@ -16,7 +16,7 @@ kleidicv_error_t saturating_absdiff(const T *src_a, size_t src_a_stride,
                                     size_t dst_stride, size_t width,
                                     size_t height);
 
-}  // namespace neon
+}  // namespace KLEIDICV_BASELINE_NAMESPACE
 
 namespace sve2 {
 
@@ -50,14 +50,16 @@ kleidicv_error_t saturating_absdiff(const T *src_a, size_t src_a_stride,
 
 #define KLEIDICV_DEFINE_C_API(name, type)                               \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                                 \
-      name, &kleidicv::neon::saturating_absdiff<type>,                  \
+      name,                                                            \
+      &kleidicv::KLEIDICV_BASELINE_NAMESPACE::saturating_absdiff<type>, \
       KLEIDICV_SVE2_IMPL_IF(&kleidicv::sve2::saturating_absdiff<type>), \
       &kleidicv::sme::saturating_absdiff<type>,                         \
       KLEIDICV_SME2_IMPL_IF(&kleidicv::sme2::saturating_absdiff<type>))
 
 #define KLEIDICV_DEFINE_C_API_WITH_DEFAULT_SME2(name, type)             \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                                 \
-      name, &kleidicv::neon::saturating_absdiff<type>,                  \
+      name,                                                            \
+      &kleidicv::KLEIDICV_BASELINE_NAMESPACE::saturating_absdiff<type>, \
       KLEIDICV_SVE2_IMPL_IF(&kleidicv::sve2::saturating_absdiff<type>), \
       &kleidicv::sme::saturating_absdiff<type>,                         \
       &kleidicv::sme2::saturating_absdiff<type>)

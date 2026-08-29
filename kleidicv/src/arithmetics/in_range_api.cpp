@@ -7,12 +7,12 @@
 
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_BASELINE_NAMESPACE {
 template <typename T>
 kleidicv_error_t in_range(const T *src, size_t src_stride, uint8_t *dst,
                           size_t dst_stride, size_t width, size_t height,
                           T lower_bound, T upper_bound);
-}  // namespace neon
+}  // namespace KLEIDICV_BASELINE_NAMESPACE
 
 namespace sve2 {
 template <typename T>
@@ -39,7 +39,7 @@ kleidicv_error_t in_range(const T *src, size_t src_stride, uint8_t *dst,
 
 #define KLEIDICV_DEFINE_C_API(name, type)                     \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                       \
-      name, &kleidicv::neon::in_range<type>,                  \
+      name, &kleidicv::KLEIDICV_BASELINE_NAMESPACE::in_range<type>, \
       KLEIDICV_SVE2_IMPL_IF(&kleidicv::sve2::in_range<type>), \
       &kleidicv::sme::in_range<type>,                         \
       KLEIDICV_SME2_IMPL_IF(&kleidicv::sme2::in_range<type>))
