@@ -7,6 +7,12 @@
 #include <cstdint>
 #include <limits>
 
+#include "kleidicv/config.h"
+
+#if KLEIDICV_ENABLE_RVV
+#include <riscv_vector.h>
+#endif
+
 #include "kleidicv/kleidicv.h"
 #include "kleidicv/transform/warp_perspective.h"
 #include "kleidicv/utils.h"
@@ -16,8 +22,8 @@ namespace {
 
 template <typename T>
 const T *row_at(const T *base, size_t stride, size_t row) {
-  return reinterpret_cast<const T *>(
-      reinterpret_cast<const uint8_t *>(base) + row * stride);
+  return reinterpret_cast<const T *>(reinterpret_cast<const uint8_t *>(base) +
+                                     row * stride);
 }
 
 template <typename T>
@@ -47,9 +53,9 @@ ptrdiff_t bounded_coordinate(double value) {
   if (std::isinf(value)) {
     return KLEIDICV_MAX_IMAGE_PIXELS;
   }
-  return static_cast<ptrdiff_t>(std::clamp(
-      value, static_cast<double>(std::numeric_limits<int>::min()),
-      static_cast<double>(KLEIDICV_MAX_IMAGE_PIXELS)));
+  return static_cast<ptrdiff_t>(
+      std::clamp(value, static_cast<double>(std::numeric_limits<int>::min()),
+                 static_cast<double>(KLEIDICV_MAX_IMAGE_PIXELS)));
 }
 
 }  // namespace
@@ -81,12 +87,95 @@ kleidicv_error_t warp_perspective_stripe(
 
   for (size_t y = y_begin; y < std::min(y_end, dst_height); ++y) {
     T *out = row_at(dst, dst_stride, y);
-    for (size_t x = 0; x < dst_width; ++x) {
+    size_t x = 0;
+#if KLEIDICV_ENABLE_RVV
+    const uint64_t maximum_source_offset =
+        static_cast<uint64_t>(src_height - 1) * src_stride + src_width - 1;
+    if (interpolation == KLEIDICV_INTERPOLATION_NEAREST &&
+        maximum_source_offset <= UINT32_MAX) {
+      while (x < dst_width) {
+        const size_t vl = __riscv_vsetvl_e32m4(dst_width - x);
+        const vuint32m4_t positions = __riscv_vadd_vx_u32m4(
+            __riscv_vid_v_u32m4(vl), static_cast<uint32_t>(x), vl);
+        const vfloat32m4_t dx = __riscv_vfcvt_f_xu_v_f32m4(positions, vl);
+        vfloat32m4_t denominator =
+            __riscv_vfmul_vf_f32m4(dx, transformation[6], vl);
+        denominator = __riscv_vfadd_vf_f32m4(
+            denominator,
+            transformation[7] * static_cast<float>(y) + transformation[8], vl);
+        const vfloat32m4_t inverse =
+            __riscv_vfrdiv_vf_f32m4(denominator, 1.0F, vl);
+        vfloat32m4_t source_x =
+            __riscv_vfmul_vf_f32m4(dx, transformation[0], vl);
+        source_x = __riscv_vfadd_vf_f32m4(
+            source_x,
+            transformation[1] * static_cast<float>(y) + transformation[2], vl);
+        source_x = __riscv_vfmul_vv_f32m4(source_x, inverse, vl);
+        vfloat32m4_t source_y =
+            __riscv_vfmul_vf_f32m4(dx, transformation[3], vl);
+        source_y = __riscv_vfadd_vf_f32m4(
+            source_y,
+            transformation[4] * static_cast<float>(y) + transformation[5], vl);
+        source_y = __riscv_vfmul_vv_f32m4(source_y, inverse, vl);
+        source_x =
+            __riscv_vfmax_vf_f32m4(source_x, static_cast<float>(INT32_MIN), vl);
+        source_y =
+            __riscv_vfmax_vf_f32m4(source_y, static_cast<float>(INT32_MIN), vl);
+        source_x = __riscv_vfmin_vf_f32m4(
+            source_x, static_cast<float>(KLEIDICV_MAX_IMAGE_PIXELS), vl);
+        source_y = __riscv_vfmin_vf_f32m4(
+            source_y, static_cast<float>(KLEIDICV_MAX_IMAGE_PIXELS), vl);
+        const vbool8_t x_negative =
+            __riscv_vmflt_vf_f32m4_b8(source_x, 0.0F, vl);
+        const vbool8_t y_negative =
+            __riscv_vmflt_vf_f32m4_b8(source_y, 0.0F, vl);
+        const vfloat32m4_t positive_adjust = __riscv_vfmv_v_f_f32m4(0.5F, vl);
+        const vfloat32m4_t negative_adjust = __riscv_vfmv_v_f_f32m4(-0.5F, vl);
+        const vfloat32m4_t x_adjust = __riscv_vmerge_vvm_f32m4(
+            positive_adjust, negative_adjust, x_negative, vl);
+        const vfloat32m4_t y_adjust = __riscv_vmerge_vvm_f32m4(
+            positive_adjust, negative_adjust, y_negative, vl);
+        source_x = __riscv_vfadd_vv_f32m4(source_x, x_adjust, vl);
+        source_y = __riscv_vfadd_vv_f32m4(source_y, y_adjust, vl);
+        vint32m4_t sx = __riscv_vfcvt_rtz_x_f_v_i32m4(source_x, vl);
+        vint32m4_t sy = __riscv_vfcvt_rtz_x_f_v_i32m4(source_y, vl);
+        vbool8_t invalid = __riscv_vmslt_vx_i32m4_b8(sx, 0, vl);
+        invalid = __riscv_vmor_mm_b8(invalid,
+                                     __riscv_vmslt_vx_i32m4_b8(sy, 0, vl), vl);
+        invalid = __riscv_vmor_mm_b8(
+            invalid,
+            __riscv_vmsge_vx_i32m4_b8(sx, static_cast<int32_t>(src_width), vl),
+            vl);
+        invalid = __riscv_vmor_mm_b8(
+            invalid,
+            __riscv_vmsge_vx_i32m4_b8(sy, static_cast<int32_t>(src_height), vl),
+            vl);
+        sx = __riscv_vmax_vx_i32m4(sx, 0, vl);
+        sy = __riscv_vmax_vx_i32m4(sy, 0, vl);
+        sx = __riscv_vmin_vx_i32m4(sx, static_cast<int32_t>(src_width - 1), vl);
+        sy =
+            __riscv_vmin_vx_i32m4(sy, static_cast<int32_t>(src_height - 1), vl);
+        vuint32m4_t offsets =
+            __riscv_vmul_vx_u32m4(__riscv_vreinterpret_v_i32m4_u32m4(sy),
+                                  static_cast<uint32_t>(src_stride), vl);
+        offsets = __riscv_vadd_vv_u32m4(
+            offsets, __riscv_vreinterpret_v_i32m4_u32m4(sx), vl);
+        vuint8m1_t values = __riscv_vluxei32_v_u8m1(src, offsets, vl);
+        if (border_type == KLEIDICV_BORDER_TYPE_CONSTANT) {
+          values =
+              __riscv_vmerge_vxm_u8m1(values, border_value[0], invalid, vl);
+        }
+        __riscv_vse8_v_u8m1(out + x, values, vl);
+        x += vl;
+      }
+    }
+#endif
+    for (; x < dst_width; ++x) {
       if (interpolation == KLEIDICV_INTERPOLATION_NEAREST) {
         const float dx = static_cast<float>(x);
         const float dy = static_cast<float>(y);
-        const float denominator = transformation[6] * dx +
-                                  transformation[7] * dy + transformation[8];
+        const float denominator =
+            transformation[6] * dx + transformation[7] * dy + transformation[8];
         const float inverse = 1.0F / denominator;
         const float source_x =
             inverse * (transformation[0] * dx + transformation[1] * dy +
@@ -101,8 +190,8 @@ kleidicv_error_t warp_perspective_stripe(
       } else {
         const double dx = static_cast<double>(x);
         const double dy = static_cast<double>(y);
-        const double denominator = transformation[6] * dx +
-                                   transformation[7] * dy + transformation[8];
+        const double denominator =
+            transformation[6] * dx + transformation[7] * dy + transformation[8];
         const double inverse = 1.0 / denominator;
         const double source_x =
             inverse * (transformation[0] * dx + transformation[1] * dy +
@@ -127,10 +216,10 @@ kleidicv_error_t warp_perspective_stripe(
         const double top = a + fx * (b - a);
         const double bottom = c + fx * (d - c);
         const double result = top + fy * (bottom - top);
-        out[x] = std::isfinite(result) ? static_cast<T>(std::lround(result))
-                                       : sample(src, src_stride, src_width,
-                                                src_height, x0, y0, border_type,
-                                                border_value);
+        out[x] = std::isfinite(result)
+                     ? static_cast<T>(std::lround(result))
+                     : sample(src, src_stride, src_width, src_height, x0, y0,
+                              border_type, border_value);
       }
     }
   }
