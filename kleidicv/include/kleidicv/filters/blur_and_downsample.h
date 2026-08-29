@@ -31,6 +31,15 @@ inline bool blur_and_downsample_is_implemented(size_t src_width,
          (channels <= KLEIDICV_MAXIMUM_CHANNEL_COUNT);
 }
 
+namespace rvv {
+
+kleidicv_error_t kleidicv_blur_and_downsample_stripe_u8(
+    const uint8_t *src, size_t src_stride, size_t src_width, size_t src_height,
+    uint8_t *dst, size_t dst_stride, size_t y_begin, size_t y_end,
+    size_t channels, FixedBorderType fixed_border_type);
+
+}  // namespace rvv
+
 namespace neon {
 
 kleidicv_error_t kleidicv_blur_and_downsample_stripe_u8(

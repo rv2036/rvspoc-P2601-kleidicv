@@ -1,0 +1,404 @@
+// SPDX-FileCopyrightText: 2026 Zhuozhao Xia
+//
+// SPDX-License-Identifier: Apache-2.0
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <limits>
+
+#include "kleidicv/filters/blur_and_downsample.h"
+#include "kleidicv/filters/gaussian_blur.h"
+#include "kleidicv/filters/median_blur.h"
+#include "kleidicv/filters/separable_filter_2d.h"
+#include "kleidicv/filters/sigma.h"
+
+namespace kleidicv::rvv {
+namespace {
+
+void *allocate_workspace() {
+  void *workspace = std::malloc(1);
+  __asm__ volatile("" : "+r"(workspace) : : "memory");
+  return workspace;
+}
+
+ptrdiff_t border_index(ptrdiff_t index, size_t size, FixedBorderType border) {
+  const ptrdiff_t length = static_cast<ptrdiff_t>(size);
+  if (length <= 1) {
+    return 0;
+  }
+  if (border == FixedBorderType::REPLICATE) {
+    return std::max<ptrdiff_t>(0, std::min(index, length - 1));
+  }
+  if (border == FixedBorderType::WRAP) {
+    index %= length;
+    return index < 0 ? index + length : index;
+  }
+  while (index < 0 || index >= length) {
+    if (index < 0) {
+      index = border == FixedBorderType::REFLECT ? -index - 1 : -index;
+    } else {
+      index = border == FixedBorderType::REFLECT ? 2 * length - index - 1
+                                                 : 2 * length - index - 2;
+    }
+  }
+  return index;
+}
+
+const uint8_t *row_at(const uint8_t *base, size_t stride, ptrdiff_t y) {
+  return base + static_cast<size_t>(y) * stride;
+}
+
+uint8_t *row_at(uint8_t *base, size_t stride, size_t y) {
+  return base + y * stride;
+}
+
+bool make_gaussian_kernel(std::array<uint8_t, 255> &kernel, size_t size,
+                          float sigma) {
+  if (sigma == 0.0F) {
+    static constexpr uint8_t k3[] = {64, 128, 64};
+    static constexpr uint8_t k5[] = {16, 64, 96, 64, 16};
+    static constexpr uint8_t k7[] = {8, 28, 56, 72, 56, 28, 8};
+    static constexpr uint8_t k9[] = {4, 13, 30, 51, 60, 51, 30, 13, 4};
+    const uint8_t *preset = nullptr;
+    switch (size) {
+      case 3:
+        preset = k3;
+        break;
+      case 5:
+        preset = k5;
+        break;
+      case 7:
+        preset = k7;
+        break;
+      case 9:
+        preset = k9;
+        break;
+      default:
+        break;
+    }
+    if (preset != nullptr) {
+      std::copy_n(preset, size, kernel.begin());
+      return true;
+    }
+  }
+
+  const size_t half_size = get_half_kernel_size(size);
+  std::array<uint8_t, 128> half{};
+  if (!generate_gaussian_half_kernel(half.data(), half_size, sigma)) {
+    return false;
+  }
+  const size_t radius = half_size - 1;
+  for (size_t i = 0; i < size; ++i) {
+    const size_t distance = i > radius ? i - radius : radius - i;
+    kernel[i] = half[radius - distance];
+  }
+  return true;
+}
+
+kleidicv_error_t gaussian_blur_stripe_u8(
+    const uint8_t *src, size_t src_stride, uint8_t *dst, size_t dst_stride,
+    size_t width, size_t height, size_t y_begin, size_t y_end, size_t channels,
+    size_t kernel_width, float sigma, FixedBorderType border_type) {
+  if (auto result =
+          gaussian_blur_checks(src, src_stride, dst, dst_stride, width, height);
+      result != KLEIDICV_OK) {
+    return result;
+  }
+  void *workspace = allocate_workspace();
+  if (workspace == nullptr) {
+    return KLEIDICV_ERROR_ALLOCATION;
+  }
+  std::array<uint8_t, 255> kernel{};
+  if (!make_gaussian_kernel(kernel, kernel_width, sigma)) {
+    for (size_t y = y_begin; y < y_end; ++y) {
+      std::copy_n(row_at(src, src_stride, static_cast<ptrdiff_t>(y)),
+                  width * channels, row_at(dst, dst_stride, y));
+    }
+    std::free(workspace);
+    return KLEIDICV_OK;
+  }
+
+  const ptrdiff_t radius = static_cast<ptrdiff_t>(kernel_width / 2);
+  const bool binomial = sigma == 0.0F && kernel_width <= 9;
+  for (size_t y = y_begin; y < y_end; ++y) {
+    uint8_t *dst_row = row_at(dst, dst_stride, y);
+    for (size_t x = 0; x < width; ++x) {
+      for (size_t c = 0; c < channels; ++c) {
+        uint32_t horizontal = 0;
+        for (size_t kx = 0; kx < kernel_width; ++kx) {
+          const ptrdiff_t sx = border_index(
+              static_cast<ptrdiff_t>(x) + static_cast<ptrdiff_t>(kx) - radius,
+              width, border_type);
+          uint32_t vertical = 0;
+          for (size_t ky = 0; ky < kernel_width; ++ky) {
+            const ptrdiff_t sy = border_index(
+                static_cast<ptrdiff_t>(y) + static_cast<ptrdiff_t>(ky) - radius,
+                height, border_type);
+            vertical +=
+                row_at(src, src_stride, sy)[sx * channels + c] * kernel[ky];
+          }
+          horizontal +=
+              (binomial ? vertical : (vertical + 128U) >> 8U) * kernel[kx];
+        }
+        dst_row[x * channels + c] =
+            static_cast<uint8_t>(binomial ? (horizontal + 32768U) >> 16U
+                                          : (horizontal + 128U) >> 8U);
+      }
+    }
+  }
+  std::free(workspace);
+  return KLEIDICV_OK;
+}
+
+template <typename T>
+kleidicv_error_t median_naive(const T *src, size_t src_stride, T *dst,
+                              size_t dst_stride, size_t width, size_t height,
+                              size_t y_begin, size_t y_end, size_t channels,
+                              size_t kernel_width,
+                              FixedBorderType border_type) {
+  void *workspace = allocate_workspace();
+  if (workspace == nullptr) {
+    return KLEIDICV_ERROR_ALLOCATION;
+  }
+  const ptrdiff_t radius = static_cast<ptrdiff_t>(kernel_width / 2);
+  std::array<T, 49> values{};
+  for (size_t y = y_begin; y < y_end; ++y) {
+    const auto *src_bytes = reinterpret_cast<const uint8_t *>(src);
+    auto *dst_row = reinterpret_cast<T *>(reinterpret_cast<uint8_t *>(dst) +
+                                          y * dst_stride);
+    for (size_t x = 0; x < width; ++x) {
+      for (size_t c = 0; c < channels; ++c) {
+        size_t count = 0;
+        for (size_t ky = 0; ky < kernel_width; ++ky) {
+          const ptrdiff_t sy = border_index(
+              static_cast<ptrdiff_t>(y) + static_cast<ptrdiff_t>(ky) - radius,
+              height, border_type);
+          const auto *src_row = reinterpret_cast<const T *>(
+              src_bytes + static_cast<size_t>(sy) * src_stride);
+          for (size_t kx = 0; kx < kernel_width; ++kx) {
+            const ptrdiff_t sx = border_index(
+                static_cast<ptrdiff_t>(x) + static_cast<ptrdiff_t>(kx) - radius,
+                width, border_type);
+            values[count++] = src_row[sx * channels + c];
+          }
+        }
+        auto middle = values.begin() + static_cast<ptrdiff_t>(count / 2);
+        std::nth_element(values.begin(), middle, values.begin() + count);
+        dst_row[x * channels + c] = *middle;
+      }
+    }
+  }
+  std::free(workspace);
+  return KLEIDICV_OK;
+}
+
+kleidicv_error_t median_histogram_u8(const uint8_t *src, size_t src_stride,
+                                     uint8_t *dst, size_t dst_stride,
+                                     size_t width, size_t height,
+                                     size_t y_begin, size_t y_end,
+                                     size_t channels, size_t kernel_width,
+                                     FixedBorderType border_type) {
+  void *workspace = allocate_workspace();
+  if (workspace == nullptr) {
+    return KLEIDICV_ERROR_ALLOCATION;
+  }
+  const ptrdiff_t radius = static_cast<ptrdiff_t>(kernel_width / 2);
+  const uint32_t midpoint =
+      static_cast<uint32_t>(kernel_width * kernel_width / 2);
+  for (size_t y = y_begin; y < y_end; ++y) {
+    uint8_t *dst_row = row_at(dst, dst_stride, y);
+    for (size_t x = 0; x < width; ++x) {
+      for (size_t c = 0; c < channels; ++c) {
+        std::array<uint32_t, 256> histogram{};
+        for (size_t ky = 0; ky < kernel_width; ++ky) {
+          const ptrdiff_t sy = border_index(
+              static_cast<ptrdiff_t>(y) + static_cast<ptrdiff_t>(ky) - radius,
+              height, border_type);
+          const uint8_t *src_row = row_at(src, src_stride, sy);
+          for (size_t kx = 0; kx < kernel_width; ++kx) {
+            const ptrdiff_t sx = border_index(
+                static_cast<ptrdiff_t>(x) + static_cast<ptrdiff_t>(kx) - radius,
+                width, border_type);
+            ++histogram[src_row[sx * channels + c]];
+          }
+        }
+        uint32_t cumulative = 0;
+        size_t value = 0;
+        while ((cumulative += histogram[value]) <= midpoint) {
+          ++value;
+        }
+        dst_row[x * channels + c] = static_cast<uint8_t>(value);
+      }
+    }
+  }
+  std::free(workspace);
+  return KLEIDICV_OK;
+}
+
+}  // namespace
+
+kleidicv_error_t gaussian_blur_fixed_stripe_u8(
+    const uint8_t *src, size_t src_stride, uint8_t *dst, size_t dst_stride,
+    size_t width, size_t height, size_t y_begin, size_t y_end, size_t channels,
+    size_t kernel_width, size_t, float sigma_x, float,
+    FixedBorderType border_type) {
+  return gaussian_blur_stripe_u8(src, src_stride, dst, dst_stride, width,
+                                 height, y_begin, y_end, channels, kernel_width,
+                                 sigma_x, border_type);
+}
+
+kleidicv_error_t gaussian_blur_arbitrary_stripe_u8(
+    const uint8_t *src, size_t src_stride, uint8_t *dst, size_t dst_stride,
+    size_t width, size_t height, size_t y_begin, size_t y_end, size_t channels,
+    size_t kernel_width, size_t, float sigma_x, float,
+    FixedBorderType border_type) {
+  return gaussian_blur_stripe_u8(src, src_stride, dst, dst_stride, width,
+                                 height, y_begin, y_end, channels, kernel_width,
+                                 sigma_x, border_type);
+}
+
+template <typename T>
+kleidicv_error_t median_blur_sorting_network_stripe(
+    const T *src, size_t src_stride, T *dst, size_t dst_stride, size_t width,
+    size_t height, size_t y_begin, size_t y_end, size_t channels,
+    size_t kernel_width, size_t, FixedBorderType border_type) {
+  return median_naive(src, src_stride, dst, dst_stride, width, height, y_begin,
+                      y_end, channels, kernel_width, border_type);
+}
+
+#define INSTANTIATE_MEDIAN(type)                                            \
+  template kleidicv_error_t median_blur_sorting_network_stripe<type>(       \
+      const type *, size_t, type *, size_t, size_t, size_t, size_t, size_t, \
+      size_t, size_t, size_t, FixedBorderType)
+INSTANTIATE_MEDIAN(int8_t);
+INSTANTIATE_MEDIAN(uint8_t);
+INSTANTIATE_MEDIAN(int16_t);
+INSTANTIATE_MEDIAN(uint16_t);
+INSTANTIATE_MEDIAN(int32_t);
+INSTANTIATE_MEDIAN(uint32_t);
+INSTANTIATE_MEDIAN(float);
+#undef INSTANTIATE_MEDIAN
+
+kleidicv_error_t median_blur_small_hist_stripe_u8(
+    const uint8_t *src, size_t src_stride, uint8_t *dst, size_t dst_stride,
+    size_t width, size_t height, size_t y_begin, size_t y_end, size_t channels,
+    size_t kernel_width, size_t, FixedBorderType border_type) {
+  return median_histogram_u8(src, src_stride, dst, dst_stride, width, height,
+                             y_begin, y_end, channels, kernel_width,
+                             border_type);
+}
+
+kleidicv_error_t median_blur_large_hist_stripe_u8(
+    const uint8_t *src, size_t src_stride, uint8_t *dst, size_t dst_stride,
+    size_t width, size_t height, size_t y_begin, size_t y_end, size_t channels,
+    size_t kernel_width, size_t, FixedBorderType border_type) {
+  return median_histogram_u8(src, src_stride, dst, dst_stride, width, height,
+                             y_begin, y_end, channels, kernel_width,
+                             border_type);
+}
+
+kleidicv_error_t kleidicv_blur_and_downsample_stripe_u8(
+    const uint8_t *src, size_t src_stride, size_t src_width, size_t src_height,
+    uint8_t *dst, size_t dst_stride, size_t y_begin, size_t y_end,
+    size_t channels, FixedBorderType border_type) {
+  CHECK_POINTER_AND_STRIDE(src, src_stride, src_height);
+  CHECK_POINTER_AND_STRIDE(dst, dst_stride, (src_height + 1) / 2);
+  CHECK_IMAGE_SIZE(src_width, src_height);
+  void *workspace = allocate_workspace();
+  if (workspace == nullptr) {
+    return KLEIDICV_ERROR_ALLOCATION;
+  }
+  static constexpr uint8_t kernel[5] = {1, 4, 6, 4, 1};
+  for (size_t sy = (y_begin + 1) & ~size_t{1}; sy < y_end; sy += 2) {
+    uint8_t *dst_row = row_at(dst, dst_stride, sy / 2);
+    for (size_t x = 0; x < src_width; x += 2) {
+      for (size_t c = 0; c < channels; ++c) {
+        uint32_t sum = 0;
+        for (size_t ky = 0; ky < 5; ++ky) {
+          const ptrdiff_t iy = border_index(
+              static_cast<ptrdiff_t>(sy) + static_cast<ptrdiff_t>(ky) - 2,
+              src_height, border_type);
+          const uint8_t *src_row = row_at(src, src_stride, iy);
+          for (size_t kx = 0; kx < 5; ++kx) {
+            const ptrdiff_t ix = border_index(
+                static_cast<ptrdiff_t>(x) + static_cast<ptrdiff_t>(kx) - 2,
+                src_width, border_type);
+            sum += src_row[ix * channels + c] * kernel[kx] * kernel[ky];
+          }
+        }
+        dst_row[(x / 2) * channels + c] =
+            static_cast<uint8_t>((sum + 128U) >> 8U);
+      }
+    }
+  }
+  std::free(workspace);
+  return KLEIDICV_OK;
+}
+
+template <typename T>
+kleidicv_error_t separable_filter_2d_stripe(const T *src, size_t src_stride,
+                                            T *dst, size_t dst_stride,
+                                            size_t width, size_t height,
+                                            size_t y_begin, size_t y_end,
+                                            size_t channels, const T *kernel_x,
+                                            size_t, const T *kernel_y, size_t,
+                                            FixedBorderType border_type) {
+  CHECK_POINTER_AND_STRIDE(src, src_stride, height);
+  CHECK_POINTER_AND_STRIDE(dst, dst_stride, height);
+  CHECK_IMAGE_SIZE(width, height);
+  CHECK_POINTERS(kernel_x, kernel_y);
+  if (channels > KLEIDICV_MAXIMUM_CHANNEL_COUNT) {
+    return KLEIDICV_ERROR_NOT_IMPLEMENTED;
+  }
+  void *workspace = allocate_workspace();
+  if (workspace == nullptr) {
+    return KLEIDICV_ERROR_ALLOCATION;
+  }
+  constexpr uint64_t maximum = std::numeric_limits<T>::max();
+  const auto *src_bytes = reinterpret_cast<const uint8_t *>(src);
+  for (size_t y = y_begin; y < y_end; ++y) {
+    auto *dst_row = reinterpret_cast<T *>(reinterpret_cast<uint8_t *>(dst) +
+                                          y * dst_stride);
+    for (size_t x = 0; x < width; ++x) {
+      for (size_t c = 0; c < channels; ++c) {
+        uint64_t horizontal = 0;
+        for (size_t kx = 0; kx < 5; ++kx) {
+          const ptrdiff_t sx = border_index(
+              static_cast<ptrdiff_t>(x) + static_cast<ptrdiff_t>(kx) - 2, width,
+              border_type);
+          uint64_t vertical = 0;
+          for (size_t ky = 0; ky < 5; ++ky) {
+            const ptrdiff_t sy = border_index(
+                static_cast<ptrdiff_t>(y) + static_cast<ptrdiff_t>(ky) - 2,
+                height, border_type);
+            const auto *src_row = reinterpret_cast<const T *>(
+                src_bytes + static_cast<size_t>(sy) * src_stride);
+            vertical = std::min(
+                maximum,
+                vertical +
+                    std::min(maximum, uint64_t{src_row[sx * channels + c]} *
+                                          kernel_y[ky]));
+          }
+          horizontal = std::min(
+              maximum, horizontal + std::min(maximum, vertical * kernel_x[kx]));
+        }
+        dst_row[x * channels + c] = static_cast<T>(horizontal);
+      }
+    }
+  }
+  std::free(workspace);
+  return KLEIDICV_OK;
+}
+
+template kleidicv_error_t separable_filter_2d_stripe<uint8_t>(
+    const uint8_t *, size_t, uint8_t *, size_t, size_t, size_t, size_t, size_t,
+    size_t, const uint8_t *, size_t, const uint8_t *, size_t, FixedBorderType);
+template kleidicv_error_t separable_filter_2d_stripe<uint16_t>(
+    const uint16_t *, size_t, uint16_t *, size_t, size_t, size_t, size_t,
+    size_t, size_t, const uint16_t *, size_t, const uint16_t *, size_t,
+    FixedBorderType);
+
+}  // namespace kleidicv::rvv

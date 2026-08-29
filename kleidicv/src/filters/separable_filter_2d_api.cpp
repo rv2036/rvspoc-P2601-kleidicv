@@ -9,6 +9,17 @@
 
 namespace kleidicv {
 
+namespace rvv {
+
+template <typename T>
+kleidicv_error_t separable_filter_2d_stripe(
+    const T *src, size_t src_stride, T *dst, size_t dst_stride, size_t width,
+    size_t height, size_t y_begin, size_t y_end, size_t channels,
+    const T *kernel_x, size_t kernel_width, const T *kernel_y,
+    size_t kernel_height, FixedBorderType border_type);
+
+}  // namespace rvv
+
 namespace neon {
 
 template <typename T>
@@ -67,7 +78,9 @@ kleidicv_error_t separable_filter_2d(const T *src, size_t src_stride, T *dst,
 
 #define KLEIDICV_DEFINE_C_API(name, type)                                      \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                                        \
-      name, &kleidicv::neon::separable_filter_2d_stripe<type>,                 \
+      name,                                                                    \
+      &kleidicv::KLEIDICV_BASELINE_NAMESPACE::separable_filter_2d_stripe<      \
+          type>,                                                               \
       KLEIDICV_SVE2_IMPL_IF(kleidicv::sve2::separable_filter_2d_stripe<type>), \
       &kleidicv::sme::separable_filter_2d_stripe<type>, nullptr)
 

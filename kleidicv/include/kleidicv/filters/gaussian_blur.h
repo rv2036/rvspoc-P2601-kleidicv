@@ -94,6 +94,22 @@ kleidicv_error_t gaussian_blur_checks(const T *src, size_t src_stride, T *dst,
   return KLEIDICV_OK;
 }
 
+namespace rvv {
+
+kleidicv_error_t gaussian_blur_fixed_stripe_u8(
+    const uint8_t *src, size_t src_stride, uint8_t *dst, size_t dst_stride,
+    size_t width, size_t height, size_t y_begin, size_t y_end, size_t channels,
+    size_t kernel_width, size_t kernel_height, float sigma_x, float sigma_y,
+    FixedBorderType border_type);
+
+kleidicv_error_t gaussian_blur_arbitrary_stripe_u8(
+    const uint8_t *src, size_t src_stride, uint8_t *dst, size_t dst_stride,
+    size_t width, size_t height, size_t y_begin, size_t y_end, size_t channels,
+    size_t kernel_width, size_t kernel_height, float sigma_x, float sigma_y,
+    FixedBorderType border_type);
+
+}  // namespace rvv
+
 namespace neon {
 
 kleidicv_error_t gaussian_blur_fixed_stripe_u8(
