@@ -78,6 +78,32 @@ static const uint16_t REMAP16POINT5_FRAC_MAX = 1 << REMAP16POINT5_FRAC_BITS;
 static const uint16_t REMAP16POINT5_FRAC_MAX_SQUARE =
     REMAP16POINT5_FRAC_MAX * REMAP16POINT5_FRAC_MAX;
 
+namespace rvv {
+
+template <typename T>
+kleidicv_error_t remap_s16(const T *src, size_t src_stride, size_t src_width,
+                           size_t src_height, T *dst, size_t dst_stride,
+                           size_t dst_width, size_t dst_height, size_t channels,
+                           const int16_t *mapxy, size_t mapxy_stride,
+                           kleidicv_border_type_t border_type,
+                           const T *border_value);
+template <typename T>
+kleidicv_error_t remap_s16point5(
+    const T *src, size_t src_stride, size_t src_width, size_t src_height,
+    T *dst, size_t dst_stride, size_t dst_width, size_t dst_height,
+    size_t channels, const int16_t *mapxy, size_t mapxy_stride,
+    const uint16_t *mapfrac, size_t mapfrac_stride,
+    kleidicv_border_type_t border_type, const T *border_value);
+template <typename T>
+kleidicv_error_t remap_f32(
+    const T *src, size_t src_stride, size_t src_width, size_t src_height,
+    T *dst, size_t dst_stride, size_t dst_width, size_t dst_height,
+    size_t channels, const float *mapx, size_t mapx_stride, const float *mapy,
+    size_t mapy_stride, kleidicv_interpolation_type_t interpolation,
+    kleidicv_border_type_t border_type, const T *border_value);
+
+}  // namespace rvv
+
 namespace neon {
 
 template <typename T>
