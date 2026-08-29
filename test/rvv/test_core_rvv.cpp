@@ -528,6 +528,58 @@ bool test_morphology() {
          equal(actual, expected, "erode_u8");
 }
 
+bool test_sobel() {
+  constexpr size_t kWidth = 19;
+  constexpr size_t kHeight = 5;
+  constexpr size_t kChannels = 3;
+  constexpr size_t kElements = kWidth * kHeight * kChannels;
+  std::array<uint8_t, kElements> input{};
+  std::array<int16_t, kElements> horizontal{};
+  std::array<int16_t, kElements> vertical{};
+  std::array<int16_t, kElements> horizontal_expected{};
+  std::array<int16_t, kElements> vertical_expected{};
+  for (size_t i = 0; i < input.size(); ++i) {
+    input[i] = static_cast<uint8_t>(i * 29 + 7);
+  }
+  auto sample = [&](int y, int x, size_t c) {
+    y = std::max(0, std::min(static_cast<int>(kHeight) - 1, y));
+    x = std::max(0, std::min(static_cast<int>(kWidth) - 1, x));
+    return static_cast<int>(
+        input[(static_cast<size_t>(y) * kWidth + static_cast<size_t>(x)) *
+                  kChannels +
+              c]);
+  };
+  for (size_t y = 0; y < kHeight; ++y) {
+    for (size_t x = 0; x < kWidth; ++x) {
+      for (size_t c = 0; c < kChannels; ++c) {
+        const int iy = static_cast<int>(y);
+        const int ix = static_cast<int>(x);
+        const size_t index = (y * kWidth + x) * kChannels + c;
+        horizontal_expected[index] = static_cast<int16_t>(
+            sample(iy - 1, ix + 1, c) + 2 * sample(iy, ix + 1, c) +
+            sample(iy + 1, ix + 1, c) - sample(iy - 1, ix - 1, c) -
+            2 * sample(iy, ix - 1, c) - sample(iy + 1, ix - 1, c));
+        vertical_expected[index] = static_cast<int16_t>(
+            sample(iy + 1, ix - 1, c) + 2 * sample(iy + 1, ix, c) +
+            sample(iy + 1, ix + 1, c) - sample(iy - 1, ix - 1, c) -
+            2 * sample(iy - 1, ix, c) - sample(iy - 1, ix + 1, c));
+      }
+    }
+  }
+  if (kleidicv_sobel_3x3_horizontal_s16_u8(
+          input.data(), kWidth * kChannels, horizontal.data(),
+          kWidth * kChannels * sizeof(int16_t), kWidth, kHeight, kChannels) !=
+          KLEIDICV_OK ||
+      !equal(horizontal, horizontal_expected, "sobel_horizontal")) {
+    return false;
+  }
+  return kleidicv_sobel_3x3_vertical_s16_u8(
+             input.data(), kWidth * kChannels, vertical.data(),
+             kWidth * kChannels * sizeof(int16_t), kWidth, kHeight,
+             kChannels) == KLEIDICV_OK &&
+         equal(vertical, vertical_expected, "sobel_vertical");
+}
+
 }  // namespace
 
 int main() {
@@ -536,7 +588,7 @@ int main() {
       !test_statistics() || !test_channel_conversions() ||
       !test_split_merge() || !test_float_conversions() ||
       !test_rotate_transpose() || !test_saturating_multiply() ||
-      !test_scale() || !test_morphology()) {
+      !test_scale() || !test_morphology() || !test_sobel()) {
     return 1;
   }
   std::puts("KleidiCV RVV smoke tests passed");
