@@ -239,6 +239,9 @@ kleidicv_error_t median_naive(const T *src, size_t src_stride, T *dst,
     auto *dst_row = reinterpret_cast<T *>(reinterpret_cast<uint8_t *>(dst) +
                                           y * dst_stride);
     for (size_t x = 0; x < width; ++x) {
+      if (x >= 2 && x + 2 < width) {
+        continue;
+      }
       for (size_t c = 0; c < channels; ++c) {
         size_t count = 0;
         for (size_t ky = 0; ky < kernel_width; ++ky) {
@@ -384,6 +387,9 @@ kleidicv_error_t kleidicv_blur_and_downsample_stripe_u8(
   for (size_t sy = (y_begin + 1) & ~size_t{1}; sy < y_end; sy += 2) {
     uint8_t *dst_row = row_at(dst, dst_stride, sy / 2);
     for (size_t x = 0; x < src_width; x += 2) {
+      if (x >= 2 && x + 2 < src_width) {
+        continue;
+      }
       for (size_t c = 0; c < channels; ++c) {
         uint32_t sum = 0;
         for (size_t ky = 0; ky < 5; ++ky) {
@@ -402,6 +408,52 @@ kleidicv_error_t kleidicv_blur_and_downsample_stripe_u8(
             static_cast<uint8_t>((sum + 128U) >> 8U);
       }
     }
+#if KLEIDICV_ENABLE_RVV
+    const size_t dx_end = (src_width - 1) / 2;
+    for (size_t c = 0; c < channels; ++c) {
+      size_t dx = 1;
+      while (dx < dx_end) {
+        const size_t vl = __riscv_vsetvl_e8m1(dx_end - dx);
+        vuint16m2_t sum = __riscv_vmv_v_x_u16m2(0, vl);
+        for (size_t ky = 0; ky < 5; ++ky) {
+          const ptrdiff_t iy = border_index(
+              static_cast<ptrdiff_t>(sy) + static_cast<ptrdiff_t>(ky) - 2,
+              src_height, border_type);
+          const uint8_t *src_row = row_at(src, src_stride, iy);
+          for (size_t kx = 0; kx < 5; ++kx) {
+            const size_t source_x = 2 * dx + kx - 2;
+            const vuint8m1_t pixels =
+                __riscv_vlse8_v_u8m1(src_row + source_x * channels + c,
+                                     static_cast<ptrdiff_t>(2 * channels), vl);
+            sum = __riscv_vwmaccu_vx_u16m2(
+                sum, static_cast<uint8_t>(kernel[kx] * kernel[ky]), pixels, vl);
+          }
+        }
+        __riscv_vsse8_v_u8m1(dst_row + dx * channels + c,
+                             static_cast<ptrdiff_t>(channels),
+                             __riscv_vnclipu_wx_u8m1(sum, 8, 0, vl), vl);
+        dx += vl;
+      }
+    }
+#else
+    for (size_t x = 2; x + 2 < src_width; x += 2) {
+      for (size_t c = 0; c < channels; ++c) {
+        uint32_t sum = 0;
+        for (size_t ky = 0; ky < 5; ++ky) {
+          const ptrdiff_t iy = border_index(
+              static_cast<ptrdiff_t>(sy) + static_cast<ptrdiff_t>(ky) - 2,
+              src_height, border_type);
+          const uint8_t *src_row = row_at(src, src_stride, iy);
+          for (size_t kx = 0; kx < 5; ++kx) {
+            sum +=
+                src_row[(x + kx - 2) * channels + c] * kernel[kx] * kernel[ky];
+          }
+        }
+        dst_row[(x / 2) * channels + c] =
+            static_cast<uint8_t>((sum + 128U) >> 8U);
+      }
+    }
+#endif
   }
   std::free(workspace);
   return KLEIDICV_OK;
@@ -457,6 +509,101 @@ kleidicv_error_t separable_filter_2d_stripe(const T *src, size_t src_stride,
         dst_row[x * channels + c] = static_cast<T>(horizontal);
       }
     }
+#if KLEIDICV_ENABLE_RVV
+    size_t element = 2 * channels;
+    const size_t element_end = (width - 2) * channels;
+    while (element < element_end) {
+      if constexpr (sizeof(T) == 1) {
+        const size_t vl = __riscv_vsetvl_e8m1(element_end - element);
+        vuint32m4_t horizontal = __riscv_vmv_v_x_u32m4(0, vl);
+        for (size_t kx = 0; kx < 5; ++kx) {
+          vuint32m4_t vertical = __riscv_vmv_v_x_u32m4(0, vl);
+          for (size_t ky = 0; ky < 5; ++ky) {
+            const ptrdiff_t sy = border_index(
+                static_cast<ptrdiff_t>(y) + static_cast<ptrdiff_t>(ky) - 2,
+                height, border_type);
+            const auto *src_row = reinterpret_cast<const uint8_t *>(
+                src_bytes + static_cast<size_t>(sy) * src_stride);
+            const ptrdiff_t offset = (static_cast<ptrdiff_t>(kx) - 2) *
+                                     static_cast<ptrdiff_t>(channels);
+            const vuint16m2_t pixels = __riscv_vzext_vf2_u16m2(
+                __riscv_vle8_v_u8m1(src_row + element + offset, vl), vl);
+            vertical = __riscv_vsaddu_vv_u32m4(
+                vertical, __riscv_vwmulu_vx_u32m4(pixels, kernel_y[ky], vl),
+                vl);
+          }
+          vertical = __riscv_vminu_vx_u32m4(vertical, maximum, vl);
+          const vuint16m2_t vertical_narrow =
+              __riscv_vnclipu_wx_u16m2(vertical, 0, 0, vl);
+          horizontal = __riscv_vsaddu_vv_u32m4(
+              horizontal,
+              __riscv_vwmulu_vx_u32m4(vertical_narrow, kernel_x[kx], vl), vl);
+        }
+        horizontal = __riscv_vminu_vx_u32m4(horizontal, maximum, vl);
+        const vuint16m2_t narrow =
+            __riscv_vnclipu_wx_u16m2(horizontal, 0, 0, vl);
+        __riscv_vse8_v_u8m1(reinterpret_cast<uint8_t *>(dst_row) + element,
+                            __riscv_vnclipu_wx_u8m1(narrow, 0, 0, vl), vl);
+        element += vl;
+      } else {
+        const size_t vl = __riscv_vsetvl_e16m1(element_end - element);
+        vuint32m2_t horizontal = __riscv_vmv_v_x_u32m2(0, vl);
+        for (size_t kx = 0; kx < 5; ++kx) {
+          vuint32m2_t vertical = __riscv_vmv_v_x_u32m2(0, vl);
+          for (size_t ky = 0; ky < 5; ++ky) {
+            const ptrdiff_t sy = border_index(
+                static_cast<ptrdiff_t>(y) + static_cast<ptrdiff_t>(ky) - 2,
+                height, border_type);
+            const auto *src_row = reinterpret_cast<const uint16_t *>(
+                src_bytes + static_cast<size_t>(sy) * src_stride);
+            const ptrdiff_t offset = (static_cast<ptrdiff_t>(kx) - 2) *
+                                     static_cast<ptrdiff_t>(channels);
+            const vuint16m1_t pixels =
+                __riscv_vle16_v_u16m1(src_row + element + offset, vl);
+            vertical = __riscv_vsaddu_vv_u32m2(
+                vertical, __riscv_vwmulu_vx_u32m2(pixels, kernel_y[ky], vl),
+                vl);
+          }
+          vertical = __riscv_vminu_vx_u32m2(vertical, maximum, vl);
+          const vuint16m1_t vertical_narrow =
+              __riscv_vnclipu_wx_u16m1(vertical, 0, 0, vl);
+          horizontal = __riscv_vsaddu_vv_u32m2(
+              horizontal,
+              __riscv_vwmulu_vx_u32m2(vertical_narrow, kernel_x[kx], vl), vl);
+        }
+        horizontal = __riscv_vminu_vx_u32m2(horizontal, maximum, vl);
+        __riscv_vse16_v_u16m1(reinterpret_cast<uint16_t *>(dst_row) + element,
+                              __riscv_vnclipu_wx_u16m1(horizontal, 0, 0, vl),
+                              vl);
+        element += vl;
+      }
+    }
+#else
+    for (size_t x = 2; x + 2 < width; ++x) {
+      for (size_t c = 0; c < channels; ++c) {
+        uint64_t horizontal = 0;
+        for (size_t kx = 0; kx < 5; ++kx) {
+          uint64_t vertical = 0;
+          for (size_t ky = 0; ky < 5; ++ky) {
+            const ptrdiff_t sy = border_index(
+                static_cast<ptrdiff_t>(y) + static_cast<ptrdiff_t>(ky) - 2,
+                height, border_type);
+            const auto *src_row = reinterpret_cast<const T *>(
+                src_bytes + static_cast<size_t>(sy) * src_stride);
+            vertical = std::min(
+                maximum,
+                vertical +
+                    std::min(maximum,
+                             uint64_t{src_row[(x + kx - 2) * channels + c]} *
+                                 kernel_y[ky]));
+          }
+          horizontal = std::min(
+              maximum, horizontal + std::min(maximum, vertical * kernel_x[kx]));
+        }
+        dst_row[x * channels + c] = static_cast<T>(horizontal);
+      }
+    }
+#endif
   }
   std::free(workspace);
   return KLEIDICV_OK;
