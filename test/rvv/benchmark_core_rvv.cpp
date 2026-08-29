@@ -111,10 +111,24 @@ int main() {
   });
   const uint8_t multiply_checksum = dst[kElements / 19];
 
+  const double scale_u8_ns = measure_ns_per_element([&] {
+    return kleidicv_scale_u8(src_a.data(), kElements, dst.data(), kElements,
+                             kElements, 1, 1.25, -7.5);
+  });
+  const uint8_t scale_u8_checksum = dst[kElements / 23];
+
+  std::vector<float> scaled_floats(kElements);
+  const double scale_f32_ns = measure_ns_per_element([&] {
+    return kleidicv_scale_f32(
+        floats.data(), kElements * sizeof(float), scaled_floats.data(),
+        kElements * sizeof(float), kElements, 1, 1.125, -3.5);
+  });
+  const float scale_f32_checksum = scaled_floats[kElements / 29];
+
   if (add_ns < 0.0 || threshold_ns < 0.0 || count_ns < 0.0 ||
       gray_to_rgba_ns < 0.0 || split_ns < 0.0 || rgba_to_bgr_ns < 0.0 ||
       u8_to_f32_ns < 0.0 || f32_to_u8_ns < 0.0 || transpose_ns < 0.0 ||
-      multiply_ns < 0.0) {
+      multiply_ns < 0.0 || scale_u8_ns < 0.0 || scale_f32_ns < 0.0) {
     std::fputs("benchmark operation failed\n", stderr);
     return 1;
   }
@@ -138,5 +152,9 @@ int main() {
               static_cast<unsigned>(transpose_checksum));
   std::printf("saturating_multiply_u8 %.4f ns/element checksum=%u\n",
               multiply_ns, static_cast<unsigned>(multiply_checksum));
+  std::printf("scale_u8 %.4f ns/element checksum=%u\n", scale_u8_ns,
+              static_cast<unsigned>(scale_u8_checksum));
+  std::printf("scale_f32 %.4f ns/element checksum=%.1f\n", scale_f32_ns,
+              static_cast<double>(scale_f32_checksum));
   return 0;
 }

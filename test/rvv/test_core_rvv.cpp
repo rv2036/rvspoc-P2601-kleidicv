@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <limits>
@@ -364,6 +365,55 @@ bool test_saturating_multiply() {
          equal(actual, expected, "saturating_multiply_s16");
 }
 
+bool test_scale() {
+  constexpr size_t kWidth = 269;
+  constexpr size_t kStride = 277;
+  std::array<uint8_t, kStride * 2> input{};
+  std::array<uint8_t, kStride * 2> actual{};
+  std::array<uint8_t, kStride * 2> expected{};
+  for (size_t y = 0; y < 2; ++y) {
+    for (size_t x = 0; x < kWidth; ++x) {
+      input[y * kStride + x] = static_cast<uint8_t>(x * 14 + y);
+      const float value =
+          static_cast<float>(input[y * kStride + x] * 1.25 - 7.5);
+      expected[y * kStride + x] = static_cast<uint8_t>(
+          value < 0.0F ? 0.0F : (value > 255.0F ? 255.0F : std::lrintf(value)));
+    }
+  }
+  if (kleidicv_scale_u8(input.data(), kStride, actual.data(), kStride, kWidth,
+                        2, 1.25, -7.5) != KLEIDICV_OK ||
+      !equal(actual, expected, "scale_u8")) {
+    return false;
+  }
+
+  const std::array<uint8_t, 7> half_input = {0, 1, 2, 3, 8, 16, 255};
+  std::array<float16_t, half_input.size()> half_actual{};
+  std::array<float16_t, half_input.size()> half_expected{};
+  for (size_t i = 0; i < half_input.size(); ++i) {
+    half_expected[i] = static_cast<float16_t>(half_input[i] * 0.5F + 2.0F);
+  }
+  if (kleidicv_scale_u8_f16(
+          half_input.data(), half_input.size(), half_actual.data(),
+          sizeof(half_actual), half_input.size(), 1, 0.5, 2.0) !=
+          KLEIDICV_OK ||
+      !equal(half_actual, half_expected, "scale_u8_f16")) {
+    return false;
+  }
+
+  const std::array<float, 7> float_input = {-4.0F, -1.25F, 0.0F, 0.5F,
+                                             2.0F, 10.0F, 100.0F};
+  std::array<float, float_input.size()> float_actual{};
+  std::array<float, float_input.size()> float_expected{};
+  for (size_t i = 0; i < float_input.size(); ++i) {
+    float_expected[i] = std::fma(float_input[i], 1.125F, -3.5F);
+  }
+  return kleidicv_scale_f32(
+             float_input.data(), sizeof(float_input), float_actual.data(),
+             sizeof(float_actual), float_input.size(), 1, 1.125, -3.5) ==
+             KLEIDICV_OK &&
+         equal(float_actual, float_expected, "scale_f32");
+}
+
 }  // namespace
 
 int main() {
@@ -371,7 +421,8 @@ int main() {
       !test_float_range_and_stride() || !test_add_abs_threshold() ||
       !test_statistics() || !test_channel_conversions() ||
       !test_split_merge() || !test_float_conversions() ||
-      !test_rotate_transpose() || !test_saturating_multiply()) {
+      !test_rotate_transpose() || !test_saturating_multiply() ||
+      !test_scale()) {
     return 1;
   }
   std::puts("KleidiCV RVV smoke tests passed");
