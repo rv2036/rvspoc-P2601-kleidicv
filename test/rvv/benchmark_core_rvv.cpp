@@ -125,10 +125,19 @@ int main() {
   });
   const float scale_f32_checksum = scaled_floats[kElements / 29];
 
+  const double dilate_ns = measure_ns_per_element([&] {
+    return kleidicv_dilate_u8(
+        src_a.data(), kMatrixSide, dst.data(), kMatrixSide, kMatrixSide,
+        kMatrixSide, 1, 3, 3, 1, 1, KLEIDICV_BORDER_TYPE_REPLICATE, nullptr,
+        1);
+  });
+  const uint8_t dilate_checksum = dst[kElements / 31];
+
   if (add_ns < 0.0 || threshold_ns < 0.0 || count_ns < 0.0 ||
       gray_to_rgba_ns < 0.0 || split_ns < 0.0 || rgba_to_bgr_ns < 0.0 ||
       u8_to_f32_ns < 0.0 || f32_to_u8_ns < 0.0 || transpose_ns < 0.0 ||
-      multiply_ns < 0.0 || scale_u8_ns < 0.0 || scale_f32_ns < 0.0) {
+      multiply_ns < 0.0 || scale_u8_ns < 0.0 || scale_f32_ns < 0.0 ||
+      dilate_ns < 0.0) {
     std::fputs("benchmark operation failed\n", stderr);
     return 1;
   }
@@ -156,5 +165,7 @@ int main() {
               static_cast<unsigned>(scale_u8_checksum));
   std::printf("scale_f32 %.4f ns/element checksum=%.1f\n", scale_f32_ns,
               static_cast<double>(scale_f32_checksum));
+  std::printf("dilate_u8_3x3 %.4f ns/pixel checksum=%u\n", dilate_ns,
+              static_cast<unsigned>(dilate_checksum));
   return 0;
 }

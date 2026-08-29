@@ -8,7 +8,7 @@
 
 namespace kleidicv {
 
-namespace neon {
+namespace KLEIDICV_BASELINE_NAMESPACE {
 
 template <typename T>
 kleidicv_error_t dilate(const T *src, size_t src_stride, T *dst,
@@ -26,7 +26,7 @@ kleidicv_error_t erode(const T *src, size_t src_stride, T *dst,
                        kleidicv_border_type_t border_type,
                        const uint8_t *border_value, size_t iterations);
 
-}  // namespace neon
+}  // namespace KLEIDICV_BASELINE_NAMESPACE
 
 namespace sve2 {
 
@@ -92,7 +92,7 @@ kleidicv_error_t erode(const T *src, size_t src_stride, T *dst,
 
 #define KLEIDICV_DEFINE_C_API(name, tname, type)           \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                    \
-      name, &kleidicv::neon::tname<type>,                  \
+      name, &kleidicv::KLEIDICV_BASELINE_NAMESPACE::tname<type>, \
       KLEIDICV_SVE2_IMPL_IF(&kleidicv::sve2::tname<type>), \
       &kleidicv::sme::tname<type>,                         \
       KLEIDICV_SME2_IMPL_IF(&kleidicv::sme2::tname<type>))

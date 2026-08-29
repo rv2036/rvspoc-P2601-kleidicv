@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -414,6 +415,91 @@ bool test_scale() {
          equal(float_actual, float_expected, "scale_f32");
 }
 
+bool test_morphology() {
+  constexpr size_t kWidth = 19;
+  constexpr size_t kHeight = 5;
+  constexpr size_t kChannels = 3;
+  constexpr size_t kElements = kWidth * kHeight * kChannels;
+  std::array<uint8_t, kElements> input{};
+  std::array<uint8_t, kElements> actual{};
+  std::array<uint8_t, kElements> expected{};
+  for (size_t i = 0; i < input.size(); ++i) {
+    input[i] = static_cast<uint8_t>(i * 37 + 11);
+  }
+
+  auto calculate_dilate = [&](const auto &source, auto &destination) {
+    for (size_t y = 0; y < kHeight; ++y) {
+      for (size_t x = 0; x < kWidth; ++x) {
+        for (size_t c = 0; c < kChannels; ++c) {
+          uint8_t value = 0;
+          for (int ky = -1; ky <= 1; ++ky) {
+            const size_t sy = static_cast<size_t>(std::max(
+                0, std::min(static_cast<int>(kHeight) - 1,
+                            static_cast<int>(y) + ky)));
+            for (int kx = -1; kx <= 1; ++kx) {
+              const size_t sx = static_cast<size_t>(std::max(
+                  0, std::min(static_cast<int>(kWidth) - 1,
+                              static_cast<int>(x) + kx)));
+              value = std::max(
+                  value, source[(sy * kWidth + sx) * kChannels + c]);
+            }
+          }
+          destination[(y * kWidth + x) * kChannels + c] = value;
+        }
+      }
+    }
+  };
+  calculate_dilate(input, expected);
+  if (kleidicv_dilate_u8(
+          input.data(), kWidth * kChannels, actual.data(), kWidth * kChannels,
+          kWidth, kHeight, kChannels, 3, 3, 1, 1,
+          KLEIDICV_BORDER_TYPE_REPLICATE, nullptr, 1) != KLEIDICV_OK ||
+      !equal(actual, expected, "dilate_u8")) {
+    return false;
+  }
+
+  std::array<uint8_t, kElements> twice_expected{};
+  calculate_dilate(expected, twice_expected);
+  if (kleidicv_dilate_u8(
+          input.data(), kWidth * kChannels, actual.data(), kWidth * kChannels,
+          kWidth, kHeight, kChannels, 3, 3, 1, 1,
+          KLEIDICV_BORDER_TYPE_REPLICATE, nullptr, 2) != KLEIDICV_OK ||
+      !equal(actual, twice_expected, "dilate_u8_iterations")) {
+    return false;
+  }
+
+  const std::array<uint8_t, kChannels> border = {17, 29, 43};
+  expected.fill(0);
+  for (size_t y = 0; y < kHeight; ++y) {
+    for (size_t x = 0; x < kWidth; ++x) {
+      for (size_t c = 0; c < kChannels; ++c) {
+        uint8_t value = 255;
+        for (size_t ky = 0; ky < 3; ++ky) {
+          const int sy = static_cast<int>(y) + static_cast<int>(ky) - 2;
+          for (size_t kx = 0; kx < 3; ++kx) {
+            const int sx = static_cast<int>(x) + static_cast<int>(kx);
+            const uint8_t sample =
+                sy < 0 || sy >= static_cast<int>(kHeight) || sx < 0 ||
+                        sx >= static_cast<int>(kWidth)
+                    ? border[c]
+                    : input[(static_cast<size_t>(sy) * kWidth +
+                             static_cast<size_t>(sx)) *
+                                kChannels +
+                            c];
+            value = std::min(value, sample);
+          }
+        }
+        expected[(y * kWidth + x) * kChannels + c] = value;
+      }
+    }
+  }
+  return kleidicv_erode_u8(
+             input.data(), kWidth * kChannels, actual.data(),
+             kWidth * kChannels, kWidth, kHeight, kChannels, 3, 3, 0, 2,
+             KLEIDICV_BORDER_TYPE_CONSTANT, border.data(), 1) == KLEIDICV_OK &&
+         equal(actual, expected, "erode_u8");
+}
+
 }  // namespace
 
 int main() {
@@ -422,7 +508,7 @@ int main() {
       !test_statistics() || !test_channel_conversions() ||
       !test_split_merge() || !test_float_conversions() ||
       !test_rotate_transpose() || !test_saturating_multiply() ||
-      !test_scale()) {
+      !test_scale() || !test_morphology()) {
     return 1;
   }
   std::puts("KleidiCV RVV smoke tests passed");
