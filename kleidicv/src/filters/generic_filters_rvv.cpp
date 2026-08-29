@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <type_traits>
 
 #include "kleidicv/config.h"
 
@@ -264,6 +265,89 @@ kleidicv_error_t median_naive(const T *src, size_t src_stride, T *dst,
   return KLEIDICV_OK;
 }
 
+#if KLEIDICV_ENABLE_RVV
+kleidicv_error_t median3x3_u8_rvv(const uint8_t *src, size_t src_stride,
+                                  uint8_t *dst, size_t dst_stride, size_t width,
+                                  size_t height, size_t y_begin, size_t y_end,
+                                  size_t channels,
+                                  FixedBorderType border_type) {
+  void *workspace = allocate_workspace();
+  if (workspace == nullptr) {
+    return KLEIDICV_ERROR_ALLOCATION;
+  }
+  for (size_t y = y_begin; y < y_end; ++y) {
+    uint8_t *dst_row = row_at(dst, dst_stride, y);
+    const ptrdiff_t top_y =
+        border_index(static_cast<ptrdiff_t>(y) - 1, height, border_type);
+    const ptrdiff_t bottom_y =
+        border_index(static_cast<ptrdiff_t>(y) + 1, height, border_type);
+    const uint8_t *top = row_at(src, src_stride, top_y);
+    const uint8_t *middle = row_at(src, src_stride, static_cast<ptrdiff_t>(y));
+    const uint8_t *bottom = row_at(src, src_stride, bottom_y);
+
+    const size_t scalar_columns = width > 1 ? 2 : 1;
+    for (size_t edge = 0; edge < scalar_columns; ++edge) {
+      const size_t x = edge == 0 ? 0 : width - 1;
+      for (size_t c = 0; c < channels; ++c) {
+        std::array<uint8_t, 9> values{};
+        size_t index = 0;
+        const uint8_t *rows[3] = {top, middle, bottom};
+        for (const uint8_t *row : rows) {
+          for (ptrdiff_t offset = -1; offset <= 1; ++offset) {
+            const ptrdiff_t sx = border_index(
+                static_cast<ptrdiff_t>(x) + offset, width, border_type);
+            values[index++] = row[static_cast<size_t>(sx) * channels + c];
+          }
+        }
+        std::nth_element(values.begin(), values.begin() + 4, values.end());
+        dst_row[x * channels + c] = values[4];
+      }
+    }
+
+    size_t element = channels;
+    const size_t element_end = width > 1 ? (width - 1) * channels : element;
+    while (element < element_end) {
+      const size_t vl = __riscv_vsetvl_e8m1(element_end - element);
+      vuint8m1_t v0 = __riscv_vle8_v_u8m1(top + element - channels, vl);
+      vuint8m1_t v1 = __riscv_vle8_v_u8m1(top + element, vl);
+      vuint8m1_t v2 = __riscv_vle8_v_u8m1(top + element + channels, vl);
+      vuint8m1_t v3 = __riscv_vle8_v_u8m1(middle + element - channels, vl);
+      vuint8m1_t v4 = __riscv_vle8_v_u8m1(middle + element, vl);
+      vuint8m1_t v5 = __riscv_vle8_v_u8m1(middle + element + channels, vl);
+      vuint8m1_t v6 = __riscv_vle8_v_u8m1(bottom + element - channels, vl);
+      vuint8m1_t v7 = __riscv_vle8_v_u8m1(bottom + element, vl);
+      vuint8m1_t v8 = __riscv_vle8_v_u8m1(bottom + element + channels, vl);
+#define COMPARE_SWAP(a, b)                                  \
+  do {                                                      \
+    const vuint8m1_t low = __riscv_vminu_vv_u8m1(a, b, vl); \
+    b = __riscv_vmaxu_vv_u8m1(a, b, vl);                    \
+    a = low;                                                \
+  } while (false)
+#define BUBBLE_PASS_8() \
+  COMPARE_SWAP(v0, v1); \
+  COMPARE_SWAP(v1, v2); \
+  COMPARE_SWAP(v2, v3); \
+  COMPARE_SWAP(v3, v4); \
+  COMPARE_SWAP(v4, v5); \
+  COMPARE_SWAP(v5, v6); \
+  COMPARE_SWAP(v6, v7); \
+  COMPARE_SWAP(v7, v8)
+      BUBBLE_PASS_8();
+      BUBBLE_PASS_8();
+      BUBBLE_PASS_8();
+      BUBBLE_PASS_8();
+      BUBBLE_PASS_8();
+#undef BUBBLE_PASS_8
+#undef COMPARE_SWAP
+      __riscv_vse8_v_u8m1(dst_row + element, v4, vl);
+      element += vl;
+    }
+  }
+  std::free(workspace);
+  return KLEIDICV_OK;
+}
+#endif
+
 kleidicv_error_t median_histogram_u8(const uint8_t *src, size_t src_stride,
                                      uint8_t *dst, size_t dst_stride,
                                      size_t width, size_t height,
@@ -334,6 +418,14 @@ kleidicv_error_t median_blur_sorting_network_stripe(
     const T *src, size_t src_stride, T *dst, size_t dst_stride, size_t width,
     size_t height, size_t y_begin, size_t y_end, size_t channels,
     size_t kernel_width, size_t, FixedBorderType border_type) {
+#if KLEIDICV_ENABLE_RVV
+  if constexpr (std::is_same_v<T, uint8_t>) {
+    if (kernel_width == 3) {
+      return median3x3_u8_rvv(src, src_stride, dst, dst_stride, width, height,
+                              y_begin, y_end, channels, border_type);
+    }
+  }
+#endif
   return median_naive(src, src_stride, dst, dst_stride, width, height, y_begin,
                       y_end, channels, kernel_width, border_type);
 }
