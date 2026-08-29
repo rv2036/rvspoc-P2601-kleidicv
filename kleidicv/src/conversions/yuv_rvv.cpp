@@ -55,12 +55,12 @@ void rgb_to_yuv444_pixel(int r, int g, int b, uint8_t *dst) {
                                   static_cast<int64_t>(g) * kGY444 +
                                   static_cast<int64_t>(b) * kBY444,
                               kScale444);
-  const int u = rounded_shift(static_cast<int64_t>(b - y) * kBU444 +
-                                  (INT64_C(128) << kScale444),
-                              kScale444);
-  const int v = rounded_shift(static_cast<int64_t>(r - y) * kRV444 +
-                                  (INT64_C(128) << kScale444),
-                              kScale444);
+  const int u = rounded_shift(
+      static_cast<int64_t>(b - y) * kBU444 + (INT64_C(128) << kScale444),
+      kScale444);
+  const int v = rounded_shift(
+      static_cast<int64_t>(r - y) * kRV444 + (INT64_C(128) << kScale444),
+      kScale444);
   dst[0] = clamp_u8(y);
   dst[1] = clamp_u8(u);
   dst[2] = clamp_u8(v);
@@ -68,29 +68,25 @@ void rgb_to_yuv444_pixel(int r, int g, int b, uint8_t *dst) {
 
 void rgb_to_yuv42x_pixel(int r, int g, int b, uint8_t &y, uint8_t &u,
                          uint8_t &v) {
-  y = clamp_u8(rounded_shift(static_cast<int64_t>(r) * kRY42x +
-                                 static_cast<int64_t>(g) * kGY42x +
-                                 static_cast<int64_t>(b) * kBY42x +
-                                 (INT64_C(16) << kScale42x),
-                             kScale42x));
-  u = clamp_u8(rounded_shift(static_cast<int64_t>(r) * kRU42x +
-                                 static_cast<int64_t>(g) * kGU42x +
-                                 static_cast<int64_t>(b) * kBU42x +
-                                 (INT64_C(128) << kScale42x),
-                             kScale42x));
-  v = clamp_u8(rounded_shift(static_cast<int64_t>(r) * kBU42x +
-                                 static_cast<int64_t>(g) * kGV42x +
-                                 static_cast<int64_t>(b) * kBV42x +
-                                 (INT64_C(128) << kScale42x),
-                             kScale42x));
+  y = clamp_u8(rounded_shift(
+      static_cast<int64_t>(r) * kRY42x + static_cast<int64_t>(g) * kGY42x +
+          static_cast<int64_t>(b) * kBY42x + (INT64_C(16) << kScale42x),
+      kScale42x));
+  u = clamp_u8(rounded_shift(
+      static_cast<int64_t>(r) * kRU42x + static_cast<int64_t>(g) * kGU42x +
+          static_cast<int64_t>(b) * kBU42x + (INT64_C(128) << kScale42x),
+      kScale42x));
+  v = clamp_u8(rounded_shift(
+      static_cast<int64_t>(r) * kBU42x + static_cast<int64_t>(g) * kGV42x +
+          static_cast<int64_t>(b) * kBV42x + (INT64_C(128) << kScale42x),
+      kScale42x));
 }
 
 uint8_t rgb_to_y422(int r, int g, int b) {
-  return clamp_u8(rounded_shift(static_cast<int64_t>(r) * 4211 +
-                                    static_cast<int64_t>(g) * 8258 +
-                                    static_cast<int64_t>(b) * 1606 +
-                                    (INT64_C(16) << 14),
-                                14));
+  return clamp_u8(rounded_shift(
+      static_cast<int64_t>(r) * 4211 + static_cast<int64_t>(g) * 8258 +
+          static_cast<int64_t>(b) * 1606 + (INT64_C(16) << 14),
+      14));
 }
 
 void rgb_pair_to_uv422(int r0, int g0, int b0, int r1, int g1, int b1,
@@ -98,28 +94,25 @@ void rgb_pair_to_uv422(int r0, int g0, int b0, int r1, int g1, int b1,
   const int sr = r0 + r1;
   const int sg = g0 + g1;
   const int sb = b0 + b1;
-  u = clamp_u8(rounded_shift(static_cast<int64_t>(sr) * -1212 +
-                                 static_cast<int64_t>(sg) * -2384 +
-                                 static_cast<int64_t>(sb) * 3596 +
-                                 (INT64_C(256) << 13),
-                             14));
-  v = clamp_u8(rounded_shift(static_cast<int64_t>(sr) * 3596 +
-                                 static_cast<int64_t>(sg) * -3015 +
-                                 static_cast<int64_t>(sb) * -582 +
-                                 (INT64_C(256) << 13),
-                             14));
+  u = clamp_u8(rounded_shift(
+      static_cast<int64_t>(sr) * -1212 + static_cast<int64_t>(sg) * -2384 +
+          static_cast<int64_t>(sb) * 3596 + (INT64_C(256) << 13),
+      14));
+  v = clamp_u8(rounded_shift(
+      static_cast<int64_t>(sr) * 3596 + static_cast<int64_t>(sg) * -3015 +
+          static_cast<int64_t>(sb) * -582 + (INT64_C(256) << 13),
+      14));
 }
 
 void yuv444_to_rgb_pixel(int y, int u, int v, bool bgr, bool alpha,
                          uint8_t *dst) {
-  const int r = y + rounded_shift(static_cast<int64_t>(v - 128) *
-                                      kVRInverse444,
+  const int r = y + rounded_shift(static_cast<int64_t>(v - 128) * kVRInverse444,
                                   kScale444);
   const int g = y + rounded_shift(static_cast<int64_t>(u - 128) * -6472 +
                                       static_cast<int64_t>(v - 128) * -9519,
                                   kScale444);
-  const int b = y + rounded_shift(static_cast<int64_t>(u - 128) * 33292,
-                                  kScale444);
+  const int b =
+      y + rounded_shift(static_cast<int64_t>(u - 128) * 33292, kScale444);
   dst[bgr ? 2 : 0] = clamp_u8(r);
   dst[1] = clamp_u8(g);
   dst[bgr ? 0 : 2] = clamp_u8(b);
@@ -133,16 +126,15 @@ void yuv42x_to_rgb_pixel(int y, int u, int v, bool bgr, bool alpha,
   const int yy = kY42x * std::max(y - 16, 0);
   const int uu = u - 128;
   const int vv = v - 128;
-  const int r = rounded_shift(static_cast<int64_t>(yy) +
-                                  static_cast<int64_t>(kRV42x) * vv,
-                              kScale42x);
+  const int r = rounded_shift(
+      static_cast<int64_t>(yy) + static_cast<int64_t>(kRV42x) * vv, kScale42x);
   const int g = rounded_shift(static_cast<int64_t>(yy) +
                                   static_cast<int64_t>(kGUInverse42x) * uu +
                                   static_cast<int64_t>(kGVInverse42x) * vv,
                               kScale42x);
-  const int b = rounded_shift(static_cast<int64_t>(yy) +
-                                  static_cast<int64_t>(kBUInverse42x) * uu,
-                              kScale42x);
+  const int b = rounded_shift(
+      static_cast<int64_t>(yy) + static_cast<int64_t>(kBUInverse42x) * uu,
+      kScale42x);
   dst[bgr ? 2 : 0] = clamp_u8(r);
   dst[1] = clamp_u8(g);
   dst[bgr ? 0 : 2] = clamp_u8(b);
@@ -156,8 +148,8 @@ bool has_flag(kleidicv_color_conversion_t format, int flag) {
 }
 
 bool has_only_flags(kleidicv_color_conversion_t format, int allowed) {
-  return (static_cast<int>(format) & ~(KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK |
-                                      allowed)) == 0;
+  return (static_cast<int>(format) &
+          ~(KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK | allowed)) == 0;
 }
 
 size_t packed_chroma_offset(size_t row, size_t stride, size_t chroma_width) {
@@ -177,7 +169,8 @@ kleidicv_error_t rgb_to_yuv444_u8(const uint8_t *src, size_t src_stride,
   CHECK_POINTER_AND_STRIDE(src, src_stride, height);
   CHECK_POINTER_AND_STRIDE(dst, dst_stride, height);
   CHECK_IMAGE_SIZE(width, height);
-  if ((static_cast<int>(color_format) & KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
+  if ((static_cast<int>(color_format) &
+       KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
           KLEIDICV_COLOR_CONVERSION_FMT_YUV444 ||
       !has_only_flags(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_BGR |
                                         KLEIDICV_COLOR_CONVERSION_FLAG_ALPHA)) {
@@ -205,7 +198,8 @@ kleidicv_error_t yuv444_to_rgb_u8(const uint8_t *src, size_t src_stride,
   CHECK_POINTER_AND_STRIDE(src, src_stride, height);
   CHECK_POINTER_AND_STRIDE(dst, dst_stride, height);
   CHECK_IMAGE_SIZE(width, height);
-  if ((static_cast<int>(color_format) & KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
+  if ((static_cast<int>(color_format) &
+       KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
           KLEIDICV_COLOR_CONVERSION_FMT_YUV444 ||
       !has_only_flags(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_BGR |
                                         KLEIDICV_COLOR_CONVERSION_FLAG_ALPHA)) {
@@ -219,8 +213,8 @@ kleidicv_error_t yuv444_to_rgb_u8(const uint8_t *src, size_t src_stride,
     const uint8_t *in = src + y * src_stride;
     uint8_t *out = dst + y * dst_stride;
     for (size_t x = 0; x < width; ++x) {
-      yuv444_to_rgb_pixel(in[x * 3], in[x * 3 + 1], in[x * 3 + 2], bgr,
-                          alpha, out + x * channels);
+      yuv444_to_rgb_pixel(in[x * 3], in[x * 3 + 1], in[x * 3 + 2], bgr, alpha,
+                          out + x * channels);
     }
   }
   return KLEIDICV_OK;
@@ -234,15 +228,16 @@ kleidicv_error_t rgb_to_yuv422_u8(const uint8_t *src, size_t src_stride,
   CHECK_POINTER_AND_STRIDE(dst, dst_stride, height);
   CHECK_IMAGE_SIZE(width, height);
   if (width < 2 || width % 2 != 0 ||
-      (static_cast<int>(color_format) & KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
+      (static_cast<int>(color_format) &
+       KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
           KLEIDICV_COLOR_CONVERSION_FMT_YUV422 ||
-      !has_only_flags(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_BGR |
-                                        KLEIDICV_COLOR_CONVERSION_FLAG_ALPHA |
-                                        KLEIDICV_COLOR_CONVERSION_FLAG_VU |
-                                        KLEIDICV_COLOR_CONVERSION_FLAG_CHROMA_FIRST) ||
+      !has_only_flags(color_format,
+                      KLEIDICV_COLOR_CONVERSION_FLAG_BGR |
+                          KLEIDICV_COLOR_CONVERSION_FLAG_ALPHA |
+                          KLEIDICV_COLOR_CONVERSION_FLAG_VU |
+                          KLEIDICV_COLOR_CONVERSION_FLAG_CHROMA_FIRST) ||
       (has_flag(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_VU) &&
-       has_flag(color_format,
-                KLEIDICV_COLOR_CONVERSION_FLAG_CHROMA_FIRST))) {
+       has_flag(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_CHROMA_FIRST))) {
     return KLEIDICV_ERROR_NOT_IMPLEMENTED;
   }
   const bool bgr = has_flag(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_BGR);
@@ -283,15 +278,16 @@ kleidicv_error_t yuv422_to_rgb_u8(const uint8_t *src, size_t src_stride,
   CHECK_POINTER_AND_STRIDE(dst, dst_stride, height);
   CHECK_IMAGE_SIZE(width, height);
   if (width < 2 || width % 2 != 0 ||
-      (static_cast<int>(color_format) & KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
+      (static_cast<int>(color_format) &
+       KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
           KLEIDICV_COLOR_CONVERSION_FMT_YUV422 ||
-      !has_only_flags(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_BGR |
-                                        KLEIDICV_COLOR_CONVERSION_FLAG_ALPHA |
-                                        KLEIDICV_COLOR_CONVERSION_FLAG_VU |
-                                        KLEIDICV_COLOR_CONVERSION_FLAG_CHROMA_FIRST) ||
+      !has_only_flags(color_format,
+                      KLEIDICV_COLOR_CONVERSION_FLAG_BGR |
+                          KLEIDICV_COLOR_CONVERSION_FLAG_ALPHA |
+                          KLEIDICV_COLOR_CONVERSION_FLAG_VU |
+                          KLEIDICV_COLOR_CONVERSION_FLAG_CHROMA_FIRST) ||
       (has_flag(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_VU) &&
-       has_flag(color_format,
-                KLEIDICV_COLOR_CONVERSION_FLAG_CHROMA_FIRST))) {
+       has_flag(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_CHROMA_FIRST))) {
     return KLEIDICV_ERROR_NOT_IMPLEMENTED;
   }
   const bool bgr = has_flag(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_BGR);
@@ -310,8 +306,7 @@ kleidicv_error_t yuv422_to_rgb_u8(const uint8_t *src, size_t src_stride,
       const size_t u_index = chroma_first ? 0 : (vu ? 3 : 1);
       const int u = pair[u_index];
       const int v = pair[(u_index + 2) % 4];
-      yuv42x_to_rgb_pixel(pair[y_index], u, v, bgr, alpha,
-                          out + x * channels);
+      yuv42x_to_rgb_pixel(pair[y_index], u, v, bgr, alpha, out + x * channels);
       yuv42x_to_rgb_pixel(pair[y_index + 2], u, v, bgr, alpha,
                           out + (x + 1) * channels);
     }
@@ -327,7 +322,8 @@ kleidicv_error_t rgb_to_yuv420sp_stripe_u8(
   CHECK_POINTER_AND_STRIDE(y_dst, y_stride, height);
   CHECK_POINTER_AND_STRIDE(uv_dst, uv_stride, (height + 1) / 2);
   CHECK_IMAGE_SIZE(width, height);
-  if ((static_cast<int>(color_format) & KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
+  if ((static_cast<int>(color_format) &
+       KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
           KLEIDICV_COLOR_CONVERSION_FMT_YUV420SP ||
       !has_only_flags(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_BGR |
                                         KLEIDICV_COLOR_CONVERSION_FLAG_ALPHA |
@@ -367,7 +363,8 @@ kleidicv_error_t rgb_to_yuv420p_stripe_u8(
   CHECK_POINTER_AND_STRIDE(src, src_stride, height);
   CHECK_POINTER_AND_STRIDE(dst, dst_stride, (height * 3 + 1) / 2);
   CHECK_IMAGE_SIZE(width, height);
-  if ((static_cast<int>(color_format) & KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
+  if ((static_cast<int>(color_format) &
+       KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
           KLEIDICV_COLOR_CONVERSION_FMT_YUV420P ||
       !has_only_flags(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_BGR |
                                         KLEIDICV_COLOR_CONVERSION_FLAG_ALPHA |
@@ -389,10 +386,10 @@ kleidicv_error_t rgb_to_yuv420p_stripe_u8(
   for (size_t y = row_begin; y < row_end; ++y) {
     const uint8_t *in = src + y * src_stride;
     uint8_t *y_out = dst + y * dst_stride;
-    uint8_t *first = first_plane +
-                     packed_chroma_offset(y / 2, dst_stride, chroma_width);
-    uint8_t *second = second_plane +
-                      packed_chroma_offset(y / 2, dst_stride, chroma_width);
+    uint8_t *first =
+        first_plane + packed_chroma_offset(y / 2, dst_stride, chroma_width);
+    uint8_t *second =
+        second_plane + packed_chroma_offset(y / 2, dst_stride, chroma_width);
     for (size_t x = 0; x < width; ++x) {
       int r, g, b;
       load_rgb(in + x * channels, bgr, r, g, b);
@@ -417,7 +414,8 @@ kleidicv_error_t yuv420sp_to_rgb_u8(const uint8_t *src_y, size_t src_y_stride,
   CHECK_POINTER_AND_STRIDE(src_uv, src_uv_stride, (height + 1) / 2);
   CHECK_POINTER_AND_STRIDE(dst, dst_stride, height);
   CHECK_IMAGE_SIZE(width, height);
-  if ((static_cast<int>(color_format) & KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
+  if ((static_cast<int>(color_format) &
+       KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
           KLEIDICV_COLOR_CONVERSION_FMT_YUV420SP ||
       !has_only_flags(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_BGR |
                                         KLEIDICV_COLOR_CONVERSION_FLAG_ALPHA |
@@ -436,9 +434,8 @@ kleidicv_error_t yuv420sp_to_rgb_u8(const uint8_t *src_y, size_t src_y_stride,
     for (size_t x = 0; x < width; ++x) {
       const int first = uv_row[(x / 2) * 2];
       const int second = uv_row[(x / 2) * 2 + 1];
-      yuv42x_to_rgb_pixel(y_row[x], vu ? second : first,
-                          vu ? first : second, bgr, alpha,
-                          out + x * channels);
+      yuv42x_to_rgb_pixel(y_row[x], vu ? second : first, vu ? first : second,
+                          bgr, alpha, out + x * channels);
     }
   }
   return KLEIDICV_OK;
@@ -448,16 +445,17 @@ kleidicv_error_t yuv420p_to_rgb_stripe_u8(
     const uint8_t *src, size_t src_stride, uint8_t *dst, size_t dst_stride,
     size_t width, size_t height, kleidicv_color_conversion_t color_format,
     size_t begin, size_t end) {
-  CHECK_POINTER_AND_STRIDE(src, src_stride, (height * 3 + 1) / 2);
-  CHECK_POINTER_AND_STRIDE(dst, dst_stride, height);
-  CHECK_IMAGE_SIZE(width, height);
-  if ((static_cast<int>(color_format) & KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
+  if ((static_cast<int>(color_format) &
+       KLEIDICV_COLOR_CONVERSION_YUV_FMT_MASK) !=
           KLEIDICV_COLOR_CONVERSION_FMT_YUV420P ||
       !has_only_flags(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_BGR |
                                         KLEIDICV_COLOR_CONVERSION_FLAG_ALPHA |
                                         KLEIDICV_COLOR_CONVERSION_FLAG_VU)) {
     return KLEIDICV_ERROR_NOT_IMPLEMENTED;
   }
+  CHECK_POINTER_AND_STRIDE(src, src_stride, (height * 3 + 1) / 2);
+  CHECK_POINTER_AND_STRIDE(dst, dst_stride, height);
+  CHECK_IMAGE_SIZE(width, height);
   const bool bgr = has_flag(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_BGR);
   const bool alpha =
       has_flag(color_format, KLEIDICV_COLOR_CONVERSION_FLAG_ALPHA);

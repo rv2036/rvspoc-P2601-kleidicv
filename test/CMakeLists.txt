@@ -57,20 +57,26 @@ FetchContent_MakeAvailable(googletest)
 
 add_subdirectory(api)
 add_subdirectory(framework)
-add_subdirectory(unit_neon)
+if (NOT KLEIDICV_ARCH_RISCV64)
+  add_subdirectory(unit_neon)
+endif()
 
 # Target to build all tests.
-add_custom_target(
-  kleidicv-test
-  DEPENDS kleidicv-framework-test kleidicv-api-test kleidicv-neon-unit-test
-)
+set(KLEIDICV_TEST_TARGETS kleidicv-framework-test kleidicv-api-test)
+if (NOT KLEIDICV_ARCH_RISCV64)
+  list(APPEND KLEIDICV_TEST_TARGETS kleidicv-neon-unit-test)
+endif()
+add_custom_target(kleidicv-test DEPENDS ${KLEIDICV_TEST_TARGETS})
 
 # Target to build and run all tests.
 add_custom_target(
   check-kleidicv
   COMMAND kleidicv-framework-test
   COMMAND kleidicv-api-test
-  COMMAND kleidicv-neon-unit-test
   DEPENDS kleidicv-test
   USES_TERMINAL
 )
+if (NOT KLEIDICV_ARCH_RISCV64)
+  add_custom_command(TARGET check-kleidicv POST_BUILD
+                     COMMAND kleidicv-neon-unit-test)
+endif()

@@ -156,6 +156,11 @@ kleidicv_error_t kleidicv_thread_scale_u8(const uint8_t *src, size_t src_stride,
                                           size_t width, size_t height,
                                           double scale, double shift,
                                           kleidicv_thread_multithreading mt) {
+#if KLEIDICV_ARCH_RISCV64
+  return kleidicv_thread_unary_op_impl(kleidicv_scale_u8, mt, src, src_stride,
+                                       dst, dst_stride, width, height, scale,
+                                       shift);
+#else
   CHECK_POINTER_AND_STRIDE(src, src_stride, height);
   CHECK_POINTER_AND_STRIDE(dst, dst_stride, height);
   CHECK_IMAGE_SIZE(width, height);
@@ -165,6 +170,7 @@ kleidicv_error_t kleidicv_thread_scale_u8(const uint8_t *src, size_t src_stride,
   return kleidicv_thread_unary_op_impl(
       kleidicv::neon::scale_with_precalculated_table_u8, mt, src, src_stride,
       dst, dst_stride, width, height, scale, shift, precalculated_table);
+#endif
 }
 
 kleidicv_error_t kleidicv_thread_scale_f32(const float *src, size_t src_stride,

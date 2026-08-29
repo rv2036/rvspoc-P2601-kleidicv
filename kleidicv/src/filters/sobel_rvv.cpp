@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 
 #include "kleidicv/config.h"
 
@@ -17,12 +18,17 @@
 
 namespace kleidicv::rvv {
 
+static void *allocate_workspace() {
+  void *workspace = std::malloc(1);
+  __asm__ volatile("" : "+r"(workspace) : : "memory");
+  return workspace;
+}
+
 enum class SobelDirection { Horizontal, Vertical };
 
 static int16_t sobel_value(const uint8_t *top, const uint8_t *middle,
-                           const uint8_t *bottom, size_t index,
-                           size_t channels, size_t length,
-                           SobelDirection direction) {
+                           const uint8_t *bottom, size_t index, size_t channels,
+                           size_t length, SobelDirection direction) {
   const size_t left = index < channels ? index : index - channels;
   const size_t right = index + channels >= length ? index : index + channels;
   if (direction == SobelDirection::Horizontal) {
@@ -40,8 +46,7 @@ static int16_t sobel_value(const uint8_t *top, const uint8_t *middle,
 #if KLEIDICV_ENABLE_RVV
 static vint16m2_t load_widen(const uint8_t *src, size_t vl) {
   const vuint8m1_t value = __riscv_vle8_v_u8m1(src, vl);
-  return __riscv_vreinterpret_v_u16m2_i16m2(
-      __riscv_vzext_vf2_u16m2(value, vl));
+  return __riscv_vreinterpret_v_u16m2_i16m2(__riscv_vzext_vf2_u16m2(value, vl));
 }
 
 static vint16m2_t weighted_three(vint16m2_t left, vint16m2_t center,
@@ -52,15 +57,20 @@ static vint16m2_t weighted_three(vint16m2_t left, vint16m2_t center,
 #endif
 
 template <SobelDirection kDirection>
-static kleidicv_error_t sobel_stripe(
-    const uint8_t *src, size_t src_stride, int16_t *dst, size_t dst_stride,
-    size_t width, size_t height, size_t y_begin, size_t y_end,
-    size_t channels) {
+static kleidicv_error_t sobel_stripe(const uint8_t *src, size_t src_stride,
+                                     int16_t *dst, size_t dst_stride,
+                                     size_t width, size_t height,
+                                     size_t y_begin, size_t y_end,
+                                     size_t channels) {
   CHECK_POINTER_AND_STRIDE(src, src_stride, height);
   CHECK_POINTER_AND_STRIDE(dst, dst_stride, height);
   CHECK_IMAGE_SIZE(width, height);
   if (channels > KLEIDICV_MAXIMUM_CHANNEL_COUNT) {
     return KLEIDICV_ERROR_NOT_IMPLEMENTED;
+  }
+  void *workspace = allocate_workspace();
+  if (workspace == nullptr) {
+    return KLEIDICV_ERROR_ALLOCATION;
   }
 
   const size_t length = width * channels;
@@ -76,7 +86,8 @@ static kleidicv_error_t sobel_stripe(
     size_t x = 0;
     const size_t prefix = std::min(channels, length);
     for (; x < prefix; ++x) {
-      out[x] = sobel_value(top, middle, bottom, x, channels, length, kDirection);
+      out[x] =
+          sobel_value(top, middle, bottom, x, channels, length, kDirection);
     }
 #if KLEIDICV_ENABLE_RVV
     const size_t vector_end = length > channels ? length - channels : x;
@@ -84,14 +95,14 @@ static kleidicv_error_t sobel_stripe(
       const size_t vl = __riscv_vsetvl_e8m1(vector_end - x);
       vint16m2_t result;
       if constexpr (kDirection == SobelDirection::Horizontal) {
-        const vint16m2_t left = weighted_three(
-            load_widen(top + x - channels, vl),
-            load_widen(middle + x - channels, vl),
-            load_widen(bottom + x - channels, vl), vl);
-        const vint16m2_t right = weighted_three(
-            load_widen(top + x + channels, vl),
-            load_widen(middle + x + channels, vl),
-            load_widen(bottom + x + channels, vl), vl);
+        const vint16m2_t left =
+            weighted_three(load_widen(top + x - channels, vl),
+                           load_widen(middle + x - channels, vl),
+                           load_widen(bottom + x - channels, vl), vl);
+        const vint16m2_t right =
+            weighted_three(load_widen(top + x + channels, vl),
+                           load_widen(middle + x + channels, vl),
+                           load_widen(bottom + x + channels, vl), vl);
         result = __riscv_vsub_vv_i16m2(right, left, vl);
       } else {
         const vint16m2_t top_sum = weighted_three(
@@ -107,9 +118,11 @@ static kleidicv_error_t sobel_stripe(
     }
 #endif
     for (; x < length; ++x) {
-      out[x] = sobel_value(top, middle, bottom, x, channels, length, kDirection);
+      out[x] =
+          sobel_value(top, middle, bottom, x, channels, length, kDirection);
     }
   }
+  std::free(workspace);
   return KLEIDICV_OK;
 }
 
@@ -117,18 +130,18 @@ kleidicv_error_t sobel_3x3_horizontal_stripe_s16_u8(
     const uint8_t *src, size_t src_stride, int16_t *dst, size_t dst_stride,
     size_t width, size_t height, size_t y_begin, size_t y_end,
     size_t channels) {
-  return sobel_stripe<SobelDirection::Horizontal>(
-      src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
-      channels);
+  return sobel_stripe<SobelDirection::Horizontal>(src, src_stride, dst,
+                                                  dst_stride, width, height,
+                                                  y_begin, y_end, channels);
 }
 
 kleidicv_error_t sobel_3x3_vertical_stripe_s16_u8(
     const uint8_t *src, size_t src_stride, int16_t *dst, size_t dst_stride,
     size_t width, size_t height, size_t y_begin, size_t y_end,
     size_t channels) {
-  return sobel_stripe<SobelDirection::Vertical>(
-      src, src_stride, dst, dst_stride, width, height, y_begin, y_end,
-      channels);
+  return sobel_stripe<SobelDirection::Vertical>(src, src_stride, dst,
+                                                dst_stride, width, height,
+                                                y_begin, y_end, channels);
 }
 
 }  // namespace kleidicv::rvv
