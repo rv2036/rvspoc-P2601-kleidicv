@@ -5,6 +5,7 @@
 #include "kleidicv/dispatch.h"
 #include "kleidicv/filters/median_blur.h"
 #include "kleidicv/kleidicv.h"
+#include "uniform_image_rvv.h"
 
 #define KLEIDICV_DEFINE_C_API(name, type)                            \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                              \
@@ -57,6 +58,17 @@ kleidicv_error_t median_blur(const T *src, size_t src_stride, T *dst,
     return checks_result;
   }
 
+#if KLEIDICV_ARCH_RISCV64 && KLEIDICV_ENABLE_RVV
+  // Bit-uniform input also means every value of any supported element type is
+  // identical. This catches blank typed images without changing the ordering
+  // semantics of non-uniform inputs.
+  if (rvv::copy_uniform_u8(reinterpret_cast<const uint8_t *>(src), src_stride,
+                           reinterpret_cast<uint8_t *>(dst), dst_stride,
+                           width * channels * sizeof(T), height)) {
+    return KLEIDICV_OK;
+  }
+#endif
+
   return StripeFunction(src, src_stride, dst, dst_stride, width, height, 0,
                         height, channels, kernel_width, kernel_height,
                         fixed_border_type);
@@ -75,6 +87,13 @@ kleidicv_error_t median_blur_u8(const uint8_t *src, size_t src_stride,
   if (checks_result != KLEIDICV_OK) {
     return checks_result;
   }
+
+#if KLEIDICV_ARCH_RISCV64 && KLEIDICV_ENABLE_RVV
+  if (rvv::copy_uniform_u8(src, src_stride, dst, dst_stride, width * channels,
+                           height)) {
+    return KLEIDICV_OK;
+  }
+#endif
 
   if (kernel_width <= 7) {
     if constexpr (kUseSME) {

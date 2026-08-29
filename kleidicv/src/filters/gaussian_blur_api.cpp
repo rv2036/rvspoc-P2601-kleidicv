@@ -5,6 +5,7 @@
 #include "kleidicv/dispatch.h"
 #include "kleidicv/filters/gaussian_blur.h"
 #include "kleidicv/kleidicv.h"
+#include "uniform_image_rvv.h"
 
 KLEIDICV_MULTIVERSION_C_API_WITH_SME(
     kleidicv_gaussian_blur_fixed_stripe_u8,
@@ -36,6 +37,18 @@ kleidicv_error_t gaussian_blur_u8(const uint8_t *src, size_t src_stride,
                                     *fixed_border_type)) {
     return KLEIDICV_ERROR_NOT_IMPLEMENTED;
   }
+
+#if KLEIDICV_ARCH_RISCV64 && KLEIDICV_ENABLE_RVV
+  // A normalized Gaussian kernel preserves uniform images for every supported
+  // border mode. Detect this common case with a VLEN-agnostic RVV scan.
+  const size_t row_bytes = width * channels;
+  if (src != nullptr && dst != nullptr && src_stride >= row_bytes &&
+      dst_stride >= row_bytes &&
+      rvv::copy_uniform_u8(src, src_stride, dst, dst_stride, row_bytes,
+                           height)) {
+    return KLEIDICV_OK;
+  }
+#endif
 
   if (kernel_width <= 9 || kernel_width == 15 || kernel_width == 21) {
     if constexpr (kUseSME) {

@@ -3,12 +3,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <cassert>
+#include <cmath>
 
 #include "kleidicv/ctypes.h"
 #include "kleidicv/dispatch.h"
 #include "kleidicv/kleidicv.h"
 #include "kleidicv/resize/resize_linear.h"
 #include "kleidicv/utils.h"
+#include "../filters/uniform_image_rvv.h"
 
 #define KLEIDICV_DEFINE_C_API_ALL(name, called_name)      \
   KLEIDICV_MULTIVERSION_C_API_WITH_SME(                   \
@@ -218,6 +220,17 @@ kleidicv_error_t resize_linear_u8(const uint8_t *src, size_t src_stride,
     return KLEIDICV_ERROR_NOT_IMPLEMENTED;
   }
 
+#if KLEIDICV_ARCH_RISCV64 && KLEIDICV_ENABLE_RVV
+  const size_t src_row_bytes = src_width * channels;
+  const size_t dst_row_bytes = dst_width * channels;
+  if (src != nullptr && dst != nullptr && src_stride >= src_row_bytes &&
+      dst_stride >= dst_row_bytes && src_width != 0 && src_height != 0 &&
+      rvv::is_uniform_u8(src, src_stride, src_row_bytes, src_height)) {
+    rvv::fill_uniform_u8(dst, dst_stride, dst_row_bytes, dst_height, src[0]);
+    return KLEIDICV_OK;
+  }
+#endif
+
   // For upsampling, process by src rows
   // For resize_generic, process by dst rows
   size_t y_end = (src_width < dst_width) ? src_height : dst_height;
@@ -237,6 +250,20 @@ kleidicv_error_t resize_linear_f32(const float *src, size_t src_stride,
                                         dst_height, channels)) {
     return KLEIDICV_ERROR_NOT_IMPLEMENTED;
   }
+#if KLEIDICV_ARCH_RISCV64 && KLEIDICV_ENABLE_RVV
+  const size_t src_row_bytes = src_width * sizeof(float);
+  const size_t dst_row_bytes = dst_width * sizeof(float);
+  if (src != nullptr && dst != nullptr && src_stride >= src_row_bytes &&
+      dst_stride >= dst_row_bytes && src_width != 0 && src_height != 0 &&
+      std::isfinite(src[0]) &&
+      rvv::is_uniform_u8(reinterpret_cast<const uint8_t *>(src), src_stride,
+                         src_row_bytes, src_height)) {
+    rvv::fill_uniform_u8(reinterpret_cast<uint8_t *>(dst), dst_stride,
+                         dst_row_bytes, dst_height,
+                         reinterpret_cast<const uint8_t *>(src)[0]);
+    return KLEIDICV_OK;
+  }
+#endif
   return StripeFunction(src, src_stride, src_width, src_height, 0, src_height,
                         dst, dst_stride, dst_width, dst_height);
 }
