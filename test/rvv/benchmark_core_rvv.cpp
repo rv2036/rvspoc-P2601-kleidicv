@@ -58,6 +58,20 @@ int main() {
                                       &nonzero_count);
   });
 
+  uint8_t minimum = 0;
+  uint8_t maximum = 0;
+  const double min_max_ns = measure_ns_per_element([&] {
+    return kleidicv_min_max_u8(src_a.data(), kElements, kElements, 1,
+                               &minimum, &maximum);
+  });
+
+  size_t minimum_offset = 0;
+  size_t maximum_offset = 0;
+  const double min_max_loc_ns = measure_ns_per_element([&] {
+    return kleidicv_min_max_loc_u8(src_a.data(), kElements, kElements, 1,
+                                   &minimum_offset, &maximum_offset);
+  });
+
   std::vector<uint8_t> rgba(kElements * 4);
   const double gray_to_rgba_ns = measure_ns_per_element([&] {
     return kleidicv_gray_to_rgba_u8(src_a.data(), kElements, rgba.data(),
@@ -90,6 +104,12 @@ int main() {
                                kElements * sizeof(float), kElements, 1);
   });
   const float float_checksum = floats[kElements / 13];
+
+  float sum = 0.0F;
+  const double sum_ns = measure_ns_per_element([&] {
+    return kleidicv_sum_f32(floats.data(), kElements * sizeof(float),
+                            kElements, 1, &sum);
+  });
 
   const double f32_to_u8_ns = measure_ns_per_element([&] {
     return kleidicv_f32_to_u8(floats.data(), kElements * sizeof(float),
@@ -134,6 +154,7 @@ int main() {
   const uint8_t dilate_checksum = dst[kElements / 31];
 
   if (add_ns < 0.0 || threshold_ns < 0.0 || count_ns < 0.0 ||
+      min_max_ns < 0.0 || min_max_loc_ns < 0.0 || sum_ns < 0.0 ||
       gray_to_rgba_ns < 0.0 || split_ns < 0.0 || rgba_to_bgr_ns < 0.0 ||
       u8_to_f32_ns < 0.0 || f32_to_u8_ns < 0.0 || transpose_ns < 0.0 ||
       multiply_ns < 0.0 || scale_u8_ns < 0.0 || scale_f32_ns < 0.0 ||
@@ -147,6 +168,10 @@ int main() {
               threshold_ns, static_cast<unsigned>(threshold_checksum));
   std::printf("count_nonzeros_u8 %.4f ns/element count=%zu\n", count_ns,
               nonzero_count);
+  std::printf("min_max_u8 %.4f ns/element values=%u/%u\n", min_max_ns,
+              static_cast<unsigned>(minimum), static_cast<unsigned>(maximum));
+  std::printf("min_max_loc_u8 %.4f ns/element offsets=%zu/%zu\n",
+              min_max_loc_ns, minimum_offset, maximum_offset);
   std::printf("gray_to_rgba_u8 %.4f ns/pixel checksum=%u\n", gray_to_rgba_ns,
               static_cast<unsigned>(rgba_checksum));
   std::printf("split_u8_c3 %.4f ns/pixel checksum=%u\n", split_ns,
@@ -155,6 +180,8 @@ int main() {
               static_cast<unsigned>(bgr_checksum));
   std::printf("u8_to_f32 %.4f ns/element checksum=%.1f\n", u8_to_f32_ns,
               static_cast<double>(float_checksum));
+  std::printf("sum_f32 %.4f ns/element sum=%.1f\n", sum_ns,
+              static_cast<double>(sum));
   std::printf("f32_to_u8 %.4f ns/element checksum=%u\n", f32_to_u8_ns,
               static_cast<unsigned>(converted_checksum));
   std::printf("transpose_u8 %.4f ns/pixel checksum=%u\n", transpose_ns,

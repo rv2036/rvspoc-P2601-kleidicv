@@ -202,9 +202,37 @@ bool test_statistics() {
 
   const std::array<float, 5> floats = {1.25F, -2.5F, 4.0F, 0.25F, 2.0F};
   float sum = 0.0F;
-  return kleidicv_sum_f32(floats.data(), sizeof(floats), floats.size(), 1,
-                          &sum) == KLEIDICV_OK &&
-         sum == 5.0F;
+  if (kleidicv_sum_f32(floats.data(), sizeof(floats), floats.size(), 1,
+                       &sum) != KLEIDICV_OK ||
+      sum != 5.0F) {
+    return false;
+  }
+
+  std::array<int16_t, 269> signed_values{};
+  for (size_t i = 0; i < signed_values.size(); ++i) {
+    signed_values[i] = static_cast<int16_t>(static_cast<int>(i) - 130);
+  }
+  signed_values[173] = std::numeric_limits<int16_t>::lowest();
+  signed_values[211] = std::numeric_limits<int16_t>::max();
+  int16_t signed_minimum = 0;
+  int16_t signed_maximum = 0;
+  if (kleidicv_min_max_s16(signed_values.data(), sizeof(signed_values),
+                           signed_values.size(), 1, &signed_minimum,
+                           &signed_maximum) != KLEIDICV_OK ||
+      signed_minimum != std::numeric_limits<int16_t>::lowest() ||
+      signed_maximum != std::numeric_limits<int16_t>::max()) {
+    return false;
+  }
+
+  std::array<float, 269> many_floats{};
+  double expected_sum = 0.0;
+  for (size_t i = 0; i < many_floats.size(); ++i) {
+    many_floats[i] = static_cast<float>(static_cast<int>(i % 17) - 8) + 0.25F;
+    expected_sum += static_cast<double>(many_floats[i]);
+  }
+  return kleidicv_sum_f32(many_floats.data(), sizeof(many_floats),
+                          many_floats.size(), 1, &sum) == KLEIDICV_OK &&
+         sum == static_cast<float>(expected_sum);
 }
 
 bool test_channel_conversions() {
