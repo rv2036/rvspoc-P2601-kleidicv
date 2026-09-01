@@ -157,11 +157,28 @@ taskset -c 7 ./opencv_perf_core \
 
 ## RVV 覆盖审计口径
 
-本分支在 `kleidicv/src` 下包含 20 个独立 RVV 实现翻译单元，覆盖 analysis、arithmetics、conversions、filters、morphology、resize 和 transform 七个目录；完整 benchmark 的标量/RVV 名称集合为 371/371。可用以下命令复核这两个分母：
+题面要求“已实现 ARM Neon 优化的算子中，至少 90%”具有 RVV 实现。为避免合并后的 RVV 文件数缩小分母，本审计以 `26.03` 基线的每个 `*_neon.cpp` 作为一个 Neon 实现族：同一实现族只要至少一个正常输入路径执行显式 RVV intrinsic，即记为已覆盖；仅有同名 RVV/标量兼容实现不计入。参数类型、通道数和边界处理仍由正确性测试逐项验证，不重复膨胀分母。
+
+| 目录 | Neon 实现族 | 有显式 RVV 路径 | 覆盖率 | 未计入 RVV 的实现族 |
+|---|---:|---:|---:|---|
+| analysis | 6 | 5 | 83.33% | `canny_neon.cpp` |
+| arithmetics | 11 | 11 | 100% | — |
+| conversions | 13 | 13 | 100% | — |
+| filters | 9 | 7 | 77.78% | `median_blur_small_hist_neon.cpp`、`median_blur_large_hist_neon.cpp` |
+| morphology | 1 | 1 | 100% | — |
+| resize | 3 | 3 | 100% | — |
+| transform | 6 | 6 | 100% | — |
+| 合计 | **49** | **46** | **93.88%** | 3 个 |
+
+RVV 侧采用合并翻译单元，例如 `statistics_rvv.cpp` 对应四个 Neon 统计实现族，`channels_rvv.cpp` 和 `yuv_rvv.cpp` 对应多个颜色转换实现族，因此不能用 20/49 计算覆盖率。三个未计入项中，Canny 当前为 RVV 命名空间下的标量兼容实现；两种 histogram median 路径也仍是标量实现。`median_blur_sorting_network` 只因 u8 3x3 存在真实 RVV 路径而计为一个已覆盖实现族，不代表它的全部类型和核尺寸均已向量化。
+
+完整 benchmark 的标量/RVV 名称集合为 371/371。以下命令分别复核 Neon 分母、RVV 实现文件以及性能用例集合；实现族映射还需结合上表和对应 RVV 文件中的 `__riscv_*` 路径审查：
 
 ```sh
 find kleidicv/src -type f \
-  \( -name '*rvv.cpp' -o -name '*_rvv.cpp' \) -print | sort
+  -name '*_neon.cpp' -print | sort
+find kleidicv/src -type f -name '*_rvv.cpp' -print | sort
+rg -n '__riscv_[A-Za-z0-9_]+' kleidicv/src --glob '*_rvv.cpp'
 python3 - <<'PY'
 import json
 for path in ('scalar.json', 'rvv.json'):
@@ -172,7 +189,7 @@ for path in ('scalar.json', 'rvv.json'):
 PY
 ```
 
-“20 个翻译单元”和“371 个 benchmark 实例”分别是实现文件数与参数化性能用例数，不直接等同于题面所说的 Neon 算子函数数。赛事的 90% 指标应以 `26.03` 基线中实际注册的 Neon 公共算子清单为分母，再逐项确认同一 API 是否存在可执行 RVV 路径；不得用 benchmark 参数组合数量替代该覆盖率。
+93.88% 是“Neon 实现族至少存在一条显式 RVV 路径”的静态覆盖率，不是动态 RVV 指令占比，也不表示每个重载和参数组合都向量化。371 个 benchmark 实例只用于执行覆盖和性能检查，不参与 90% 的分子或分母。
 
 ## 可移植性与结果解释
 
