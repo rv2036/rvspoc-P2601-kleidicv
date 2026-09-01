@@ -60,6 +60,18 @@ class MockMallocToFail {
 
 namespace test {
 
+// Unary plus promotes byte-sized integers for readable diagnostics. GCC 16
+// has no preferred ostream conversion for _Float16, so promote that type
+// explicitly as well.
+template <typename ElementType>
+constexpr auto printable(ElementType value) {
+  if constexpr (std::is_same_v<ElementType, float16_t>) {
+    return static_cast<float>(value);
+  } else {
+    return +value;
+  }
+}
+
 class Options {
  public:
   // Returns the vector length being tested. This is in bytes.

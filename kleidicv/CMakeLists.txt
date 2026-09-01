@@ -12,6 +12,10 @@ if(KLEIDICV_SYSTEM_PROCESSOR_LOWER MATCHES "^(riscv64|riscv)$")
 else()
   set(KLEIDICV_ARCH_RISCV64 OFF)
 endif()
+# Tests are configured by the parent directory after this subdirectory. Make
+# the detected target architecture visible there so a RISC-V cross-build does
+# not try to compile the Arm-only unit tests.
+set(KLEIDICV_ARCH_RISCV64 ${KLEIDICV_ARCH_RISCV64} PARENT_SCOPE)
 
 # Choose the default value for the KLEIDICV_ENABLE_SVE2 option
 # according to the compiler version and the system. The list of compiler

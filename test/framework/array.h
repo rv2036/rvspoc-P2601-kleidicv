@@ -216,7 +216,11 @@ class Array2D : public TwoDimensional<ElementType> {
           if (rhs[0] == 0.0) {
             error = lhs[0];
           } else {
-            error = std::abs((lhs[0] - rhs[0]) / rhs[0]);
+            // Compute through double so GCC 16 does not have to resolve the
+            // ambiguous std::abs overload set for _Float16.
+            error = static_cast<ElementType>(std::abs(
+                (static_cast<double>(lhs[0]) - static_cast<double>(rhs[0])) /
+                static_cast<double>(rhs[0])));
           }
         }
         if (error > threshold) {
@@ -393,8 +397,10 @@ class Array2D : public TwoDimensional<ElementType> {
       auto [row, col] = *mismatch;                                  \
       GTEST_FAIL() << "Mismatch at (row=" << row << ", col=" << col \
                    << "): " << std::hex << std::showbase            \
-                   << +(lhs).at(row, col)[0] << " vs "              \
-                   << +(rhs).at(row, col)[0] << "." << std::endl;   \
+                   << test::printable((lhs).at(row, col)[0])        \
+                   << " vs "                                        \
+                   << test::printable((rhs).at(row, col)[0])        \
+                   << "." << std::endl;                             \
     }                                                               \
   } while (0 != 0)
 

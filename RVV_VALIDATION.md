@@ -26,7 +26,9 @@ RVV 构建：
 ```sh
 cmake -S . -B build-riscv-rvv \
   -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_CXX_COMPILER=riscv64-unknown-linux-gnu-g++ \
+  -DCMAKE_TOOLCHAIN_FILE=cmake/riscv64-linux-gnu.cmake \
+  -DRISCV_GNU_TOOLCHAIN_ROOT=/path/to/riscv-gnu \
+  -DRISCV_ARCH=rv64gcv -DRISCV_ABI=lp64d \
   -DCMAKE_CXX_FLAGS='-fno-tree-vectorize' \
   -DKLEIDICV_ENABLE_RVV=ON \
   -DKLEIDICV_BUILD_TESTS=OFF \
@@ -40,7 +42,9 @@ cmake --build build-riscv-rvv -j
 ```sh
 cmake -S . -B build-riscv-scalar \
   -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_CXX_COMPILER=riscv64-unknown-linux-gnu-g++ \
+  -DCMAKE_TOOLCHAIN_FILE=cmake/riscv64-linux-gnu.cmake \
+  -DRISCV_GNU_TOOLCHAIN_ROOT=/path/to/riscv-gnu \
+  -DRISCV_ARCH=rv64gc -DRISCV_ABI=lp64d \
   -DCMAKE_CXX_FLAGS='-fno-tree-vectorize' \
   -DKLEIDICV_ENABLE_RVV=OFF \
   -DKLEIDICV_BUILD_TESTS=OFF \
@@ -50,6 +54,22 @@ cmake --build build-riscv-scalar -j
 ```
 
 RVV 对象库由项目自身附加 `-march=rv64gcv -mabi=lp64d`。专项冒烟测试可在单独构建目录中加入 `-DKLEIDICV_BUILD_RVV_SMOKE_TEST=ON`，然后构建 `kleidicv-rvv-smoke-test` 目标。验证原则是同一提交、同一编译器、仅切换 RVV 路径。
+
+API 测试使用同样的编译器和 ISA 参数，在单独目录启用测试目标：
+
+```sh
+cmake -S . -B build-riscv-tests \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE=cmake/riscv64-linux-gnu.cmake \
+  -DRISCV_GNU_TOOLCHAIN_ROOT=/path/to/riscv-gnu \
+  -DRISCV_ARCH=rv64gcv -DRISCV_ABI=lp64d \
+  -DCMAKE_CXX_FLAGS='-fno-tree-vectorize' \
+  -DKLEIDICV_ENABLE_RVV=ON \
+  -DKLEIDICV_BUILD_TESTS=ON \
+  -DKLEIDICV_BUILD_BENCHMARKS=OFF \
+  -DKLEIDICV_BUILD_EXAMPLES=OFF
+cmake --build build-riscv-tests --target kleidicv-test -j
+```
 
 ## 正确性验证
 
@@ -66,12 +86,13 @@ done
 三次均输出 `KleidiCV RVV smoke tests passed`。API 测试在 MUSE Pi Pro 上使用以下过滤器，避免两个上游超大内存压力用例：
 
 ```sh
+./kleidicv-framework-test --gtest_color=no
 ./kleidicv-api-test \
   --gtest_filter='*:-*BigSourceImage:*CornerCasesLargeLoad' \
   --gtest_brief=1
 ```
 
-结果为执行 4500 项、通过 4483 项、上游标记跳过 17 项、失败 0 项。未经筛选的 `BigSourceImage` 用例会尝试分配约 8.59 GB 内存，在验证板上因物理内存不足终止；这不是计算结果不一致。
+从空构建目录生成的二进制在 MUSE Pi Pro 上执行 4496 项、通过 4479 项、上游标记跳过 17 项、失败 0 项；框架测试另有 36/36 项通过。未经筛选的 `BigSourceImage` 用例会尝试分配约 8.59 GB 内存，在验证板上因物理内存不足终止；这不是计算结果不一致。
 
 ## 性能结果
 
@@ -112,6 +133,13 @@ taskset -c 7 ./kleidicv-benchmark-rvv \
 16 项加速比的几何平均值为 **9.65x**。复现时对两个构建使用相同的 Google Benchmark 过滤器、迭代次数和 CPU 亲和性。
 
 作为独立的功能级交叉检查，OpenCV 4.13.0 的 RVV HAL 在同一真机、同一编译器和单线程下测得：1280×720 8UC1 `bitwise_and` 中位数 1.00 ms，`transpose` 中位数 2.38 ms。由于 OpenCV perf 与本仓库 benchmark 的夹具和计时边界不同，这两个绝对值不用于计算相对加速比。
+
+```sh
+taskset -c 7 ./opencv_perf_core \
+  --gtest_filter='Size_MatType_bitwise_and.bitwise_and/5:BinaryOpTest.transpose2d/10' \
+  --perf_min_samples=10 --perf_force_samples=20 \
+  --perf_time_limit=1 --perf_threads=1 --gtest_color=no
+```
 
 ## 可移植性与结果解释
 
