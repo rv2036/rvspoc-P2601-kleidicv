@@ -71,6 +71,20 @@ cmake -S . -B build-riscv-tests \
 cmake --build build-riscv-tests --target kleidicv-test -j
 ```
 
+## 安装与部署
+
+本仓库当前没有定义 CMake `install` 目标，验证时不需要写入目标机系统目录。库使用者可将构建产物与公开头文件部署到普通用户目录：
+
+```sh
+mkdir -p stage/lib stage/include
+cp build-riscv-rvv/kleidicv/libkleidicv.a stage/lib/
+cp build-riscv-rvv/kleidicv_thread/libkleidicv_thread.a stage/lib/
+cp -a kleidicv/include/kleidicv stage/include/
+scp -r stage muse-pi-pro:/path/to/validation/
+```
+
+独立测试和 benchmark 不需要安装库，直接复制相应可执行文件即可。部署前后使用 `sha256sum` 核对文件，并用 `readelf -h`、`readelf -A` 确认 RISC-V 架构与 ISA 属性。
+
 ## 正确性验证
 
 专项冒烟测试在 QEMU 上按三种 VLEN 运行：
@@ -140,6 +154,25 @@ taskset -c 7 ./opencv_perf_core \
   --perf_min_samples=10 --perf_force_samples=20 \
   --perf_time_limit=1 --perf_threads=1 --gtest_color=no
 ```
+
+## RVV 覆盖审计口径
+
+本分支在 `kleidicv/src` 下包含 20 个独立 RVV 实现翻译单元，覆盖 analysis、arithmetics、conversions、filters、morphology、resize 和 transform 七个目录；完整 benchmark 的标量/RVV 名称集合为 371/371。可用以下命令复核这两个分母：
+
+```sh
+find kleidicv/src -type f \
+  \( -name '*rvv.cpp' -o -name '*_rvv.cpp' \) -print | sort
+python3 - <<'PY'
+import json
+for path in ('scalar.json', 'rvv.json'):
+    data = json.load(open(path, encoding='utf-8'))
+    names = {row['name'] for row in data['benchmarks']
+             if row.get('run_type') != 'aggregate'}
+    print(path, len(names))
+PY
+```
+
+“20 个翻译单元”和“371 个 benchmark 实例”分别是实现文件数与参数化性能用例数，不直接等同于题面所说的 Neon 算子函数数。赛事的 90% 指标应以 `26.03` 基线中实际注册的 Neon 公共算子清单为分母，再逐项确认同一 API 是否存在可执行 RVV 路径；不得用 benchmark 参数组合数量替代该覆盖率。
 
 ## 可移植性与结果解释
 
